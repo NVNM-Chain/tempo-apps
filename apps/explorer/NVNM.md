@@ -78,3 +78,5 @@ day upstream publishes. Pin them on this branch.
 ## Version coupling
 
 The queries name tidx's tables, so pin tidx and this branch as a matched set.
+Registry pages read `anchoring_events`, which only NVNM's tidx build has; on
+another tidx they decode five event queries, which can pass its 5 s limit.

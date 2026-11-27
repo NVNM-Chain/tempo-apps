@@ -22,12 +22,15 @@ vi.mock('@tanstack/react-start', async (importOriginal) => ({
 	}),
 }))
 
-const { getStorageAt, readContract, request, indexer } = vi.hoisted(() => ({
-	getStorageAt: vi.fn(),
-	readContract: vi.fn(),
-	request: vi.fn(),
-	indexer: vi.fn(),
-}))
+const { getStorageAt, readContract, request, indexer, tidx } = vi.hoisted(
+	() => ({
+		getStorageAt: vi.fn(),
+		readContract: vi.fn(),
+		request: vi.fn(),
+		indexer: vi.fn(),
+		tidx: { table: false },
+	}),
+)
 vi.mock('#wagmi.config', () => ({
 	getBatchedClient: () => ({
 		chain: { id: 31318 },
@@ -36,9 +39,17 @@ vi.mock('#wagmi.config', () => ({
 		request,
 	}),
 }))
+// Upstream's tidx refuses `anchoring_events`; a test that wants the table sets `tidx.table`.
 vi.mock('#lib/server/dex-indexer', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/server/dex-indexer')>()),
-	indexer,
+	indexer: (chainId: number, sql: string, signature?: string) =>
+		sql.includes('FROM anchoring_events') && !tidx.table
+			? Promise.reject(
+					new Error(
+						"Indexer query failed (422): Access to table 'anchoring_events' is not allowed",
+					),
+				)
+			: indexer(chainId, sql, signature),
 }))
 
 /** `_recordCount[1]` and `[2]`: `keccak256(abi.encode(id, 5))`, worked out apart from the code. */
@@ -172,6 +183,7 @@ function nameIndex(registries: bigint) {
 
 beforeEach(() => {
 	vi.resetAllMocks()
+	tidx.table = false
 	contract(30n)
 	// Most nodes run no name index.
 	request.mockRejectedValue(new Error('Method not found'))
@@ -306,6 +318,57 @@ describe('anchoring', () => {
 		const second = await searchAnchoringPage({ data: { q: 'reg', page: 2 } })
 		expect(ids(second.registries)).toEqual([28, 29, 30])
 		expect(second.more).toBe(false)
+	})
+
+	it('reads a registry’s events from tidx’s anchoring_events in one query', async () => {
+		tidx.table = true
+		indexer.mockImplementation(async (_chainId: number, sql: string) =>
+			sql.includes('FROM anchoring_events')
+				? [
+						{
+							tx_hash: '0xb',
+							block_num: 9,
+							log_idx: 1,
+							caller: '0xc',
+							event: 'AddRecord',
+							recordId: 2,
+						},
+						{
+							tx_hash: '0x9',
+							block_num: 5,
+							log_idx: 0,
+							caller: '0xc',
+							event: 'AddRegistry',
+							recordId: 0,
+						},
+					]
+				: [],
+		)
+		const found = await fetchAnchoringRegistry({
+			data: { registryId: 1, page: 1 },
+		})
+		expect(
+			found?.events.map((e) => [e.event, e.recordId, e.blockNumber]),
+		).toEqual([
+			['AddRecord', 2, 9],
+			['AddRegistry', undefined, 5],
+		])
+		expect(found?.unlisted).toEqual([])
+		expect(indexer).toHaveBeenCalledTimes(1)
+		expect(indexer.mock.calls[0][1]).toContain('registryId = 1')
+	})
+
+	it('leaves a failing anchoring_events unanswered instead of scanning the logs', async () => {
+		tidx.table = true
+		indexer.mockRejectedValue(
+			new Error('Indexer query failed (422): Timeout exceeded'),
+		)
+		const found = await fetchAnchoringRegistry({
+			data: { registryId: 1, page: 1 },
+		})
+		expect(found?.events).toEqual([])
+		expect(found?.unlisted).toHaveLength(5)
+		expect(indexer).toHaveBeenCalledTimes(1)
 	})
 
 	it('lists a registry’s events from the indexer, newest first', async () => {

@@ -10,7 +10,7 @@ import {
 	type AnchoringRecord,
 	type AnchoringRegistry,
 } from '#lib/domain/anchoring'
-import { indexer, readDistinct } from '#lib/server/dex-indexer'
+import { indexer, type Row, readDistinct } from '#lib/server/dex-indexer'
 import { zPositiveInt } from '#lib/zod'
 import { getBatchedClient } from '#wagmi.config'
 
@@ -216,41 +216,64 @@ export const searchAnchoringPage = createServerFn({ method: 'POST' })
 	})
 
 /**
- * A registry's latest events, newest first, decoded by the indexer, and the events it did not
- * answer for: each is its own query, and one past the indexer's time limit fails alone.
+ * A registry's latest events, newest first, and the events the indexer did not answer for.
+ * NVNM's tidx keeps them in `anchoring_events`, ordered by registry; a tidx without that table
+ * decodes each event in its own query, and one past its time limit fails alone.
  */
 async function fetchRegistryEvents(
 	chainId: number,
 	registryId: number,
 	limit: number,
 ) {
-	const read = async (event: (typeof registryEvents)[number], since = 0) => {
-		const withRecord = event.inputs.some((input) => input.name === 'recordId')
-		const rows = await readDistinct(
+	const page = (
+		from: string,
+		columns: string,
+		filter = '',
+		signature?: string,
+	) =>
+		readDistinct(
 			limit,
 			(after) =>
 				indexer(
 					chainId,
-					`SELECT tx_hash, block_num, log_idx, caller${withRecord ? ', recordId' : ''}
-					FROM ${event.name} WHERE address = '${ANCHORING_ADDRESS}' AND registryId = ${registryId}
-					AND block_num >= ${since}
+					`SELECT tx_hash, block_num, log_idx, ${columns}
+					FROM ${from} WHERE registryId = ${registryId} ${filter}
 					${after ? `AND (block_num, log_idx) < (${after.block_num}, ${after.log_idx})` : ''}
 					ORDER BY block_num DESC, log_idx DESC LIMIT ${limit}`,
-					formatAbiItem(event).replace(/^event /, ''),
+					signature,
 				),
 			'tx_hash',
 			'log_idx',
 		)
-		return rows.map(
-			(row): AnchoringEvent => ({
-				event: event.name,
-				recordId: withRecord ? Number(row.recordId) : undefined,
-				caller: String(row.caller),
-				transactionHash: String(row.tx_hash),
-				blockNumber: Number(row.block_num),
-				logIndex: Number(row.log_idx),
-			}),
+	// Record ids run from 1, and the table stores 0 for the events without one.
+	const eventOf = (row: Row, event = String(row.event)): AnchoringEvent => ({
+		event,
+		recordId: Number(row.recordId) || undefined,
+		caller: String(row.caller),
+		transactionHash: String(row.tx_hash),
+		blockNumber: Number(row.block_num),
+		logIndex: Number(row.log_idx),
+	})
+	try {
+		const rows = await page('anchoring_events', 'caller, event, recordId')
+		return { events: rows.map((row) => eventOf(row)), unlisted: [] }
+	} catch (error) {
+		// Only a tidx without the table decodes the events itself: on any other failure it has
+		// not answered, and five scans would load it further.
+		if (!String(error).includes("'anchoring_events' is not allowed")) {
+			console.error('Failed to read registry events:', error)
+			return { events: [], unlisted: registryEvents.map((event) => event.name) }
+		}
+	}
+	const read = async (event: (typeof registryEvents)[number], since = 0) => {
+		const withRecord = event.inputs.some((input) => input.name === 'recordId')
+		const rows = await page(
+			event.name,
+			withRecord ? 'caller, recordId' : 'caller',
+			`AND address = '${ANCHORING_ADDRESS}' AND block_num >= ${since}`,
+			formatAbiItem(event).replace(/^event /, ''),
 		)
+		return rows.map((row) => eventOf(row, event.name))
 	}
 	// `registryId` is not a topic, so a query scans back from the head until it fills a page;
 	// the registry's AddRegistry block stops it. Registries seeded at genesis have none.
