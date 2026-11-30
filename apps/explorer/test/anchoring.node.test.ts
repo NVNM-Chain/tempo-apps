@@ -146,10 +146,15 @@ function contract(registries: bigint) {
 					]
 				if (recordId !== 0n)
 					return [[record(registryId, recordId, index)], page]
-				const ids = Array.from(
-					{ length: Number(p.limit) },
-					(_, i) => BigInt(i + 1) + p.offset,
+				// As the contract does, no further than the registry's records.
+				const counted = { 1: 27n, 2: 1n }[Number(registryId)] ?? 0n
+				const ids = []
+				for (
+					let id = p.offset + 1n;
+					id <= counted && ids.length < p.limit;
+					id++
 				)
+					ids.push(id)
 				return [ids.map((id) => record(registryId, id, 0n)), page]
 			}
 			throw new Error(`unexpected ${functionName}`)
@@ -232,8 +237,10 @@ describe('anchoring', () => {
 		expect(ids(second.registries)).toEqual([5, 4, 3, 2, 1])
 	})
 
-	it('asks nothing of a chain without the contract', async () => {
+	it('answers nothing for a chain without the contract', async () => {
 		contract(0n)
+		// Its views fail, in the round trip that reads the count.
+		readContract.mockRejectedValue(new Error('returned no data ("0x")'))
 		expect(await fetchAnchoringRegistries({ data: { page: 1 } })).toEqual({
 			registries: [],
 			total: 0,
@@ -245,7 +252,11 @@ describe('anchoring', () => {
 		expect(await searchAnchoringPage({ data: { q: 'twin', page: 1 } })).toEqual(
 			{ registries: [], records: [], more: false },
 		)
-		expect(readContract).not.toHaveBeenCalled()
+		expect(
+			await fetchAnchoringRecord({
+				data: { registryId: 31, recordId: 1, page: 1 },
+			}),
+		).toBeNull()
 	})
 
 	it('lists a registry’s records newest first', async () => {
@@ -261,9 +272,49 @@ describe('anchoring', () => {
 			data: { registryId: 1, page: 2 },
 		})
 		expect(second?.records.map((r) => r.recordId)).toEqual([2, 1])
+	})
+
+	it('reads a page in the round trip that reads its count', async () => {
+		// How many contract reads were out when each count came back.
+		const sent: number[] = []
+		const count = getStorageAt.getMockImplementation()
+		getStorageAt.mockImplementation(async (args: { slot: string }) => {
+			await new Promise((resolve) => setTimeout(resolve))
+			sent.push(readContract.mock.calls.length)
+			return count?.(args)
+		})
+		const reads = async (page: () => Promise<unknown>) => {
+			sent.length = 0
+			readContract.mockClear()
+			await page()
+			return { sent, all: readContract.mock.calls.length }
+		}
+		expect(
+			await reads(() => fetchAnchoringRegistries({ data: { page: 1 } })),
+		).toEqual({ sent: [1], all: 1 })
+		expect(
+			await reads(() => searchAnchoring({ data: { q: 'twin', limit: 8 } })),
+		).toEqual({ sent: [2], all: 2 })
+		// A registry that fits one page: the registry and its records, with both counts.
+		const small = () =>
+			fetchAnchoringRegistry({ data: { registryId: 2, page: 1 } })
+		expect(await reads(small)).toEqual({ sent: [2, 2], all: 2 })
+		expect((await small())?.records.map((r) => r.recordId)).toEqual([1])
+		// A record whose latest is its only version, as most are.
+		const single = () =>
+			fetchAnchoringRecord({ data: { registryId: 1, recordId: 2, page: 1 } })
+		expect(await reads(single)).toEqual({ sent: [1], all: 1 })
+		const found = await single()
+		expect(found?.versions).toEqual([found?.latest])
+	})
+
+	it('scans no logs for an id no registry has', async () => {
 		expect(
 			await fetchAnchoringRegistry({ data: { registryId: 31, page: 1 } }),
 		).toBeNull()
+		// The events were asked for with the counts, and the refused table is all that was read.
+		await new Promise((resolve) => setTimeout(resolve))
+		expect(indexer).not.toHaveBeenCalled()
 	})
 
 	it('lists a record’s versions newest first', async () => {

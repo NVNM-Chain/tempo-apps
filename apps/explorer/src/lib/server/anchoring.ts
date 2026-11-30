@@ -59,6 +59,18 @@ async function recordCount(client: Client, registryId: number) {
 	return Number(await word(client, slot))
 }
 
+/**
+ * `view`'s answer, to take once the count asked for with it is checked: a view reverts for an id
+ * past the count, and a chain may have no contract to answer.
+ */
+const later = <T>(view: Promise<T>) =>
+	view.then(
+		(value) => () => value,
+		(error: unknown) => (): T => {
+			throw error
+		},
+	)
+
 /** The ids on 1-based page `page` of `1..total` listed newest first; none past the end. */
 export function newestFirst(total: number, page: number, perPage: number) {
 	const last = total - (page - 1) * perPage
@@ -93,23 +105,26 @@ export const fetchAnchoringRegistries = createServerFn({ method: 'POST' })
 	.inputValidator(z.object({ page: zPositiveInt() }))
 	.handler(async ({ data }) => {
 		const client = getBatchedClient()
-		const total = await registryCount(client)
-		// Nor may there be a contract to ask.
+		const [total, listed] = await Promise.all([
+			registryCount(client),
+			later(
+				client.readContract({
+					...contract,
+					functionName: 'registries',
+					args: [
+						0n,
+						{
+							...FIRST_PAGE,
+							offset: BigInt((data.page - 1) * ANCHORING_PER_PAGE),
+							limit: BigInt(ANCHORING_PER_PAGE),
+							reverse: true,
+						},
+					],
+				}),
+			),
+		])
 		if (total === 0) return { registries: [], total }
-		const [registries] = await client.readContract({
-			...contract,
-			functionName: 'registries',
-			args: [
-				0n,
-				{
-					...FIRST_PAGE,
-					offset: BigInt((data.page - 1) * ANCHORING_PER_PAGE),
-					limit: BigInt(ANCHORING_PER_PAGE),
-					reverse: true,
-				},
-			],
-		})
-		return { registries: registries.map(registryOf), total }
+		return { registries: listed()[0].map(registryOf), total }
 	})
 
 /** The most the name index returns at once. */
@@ -138,19 +153,28 @@ async function nameIndex(
 
 /** The registries named `q` and the latest version of each record with checksum `q`. */
 async function exactMatches(client: Client, q: string) {
-	const [[named], [anchored]] = await Promise.all([
-		client.readContract({
-			...contract,
-			functionName: 'registriesByName',
-			args: [q, 1, FIRST_PAGE],
-		}),
-		client.readContract({
-			...contract,
-			functionName: 'records',
-			args: [0n, q, 0n, 0n, FIRST_PAGE],
-		}),
+	const [count, named, anchored] = await Promise.all([
+		registryCount(client),
+		later(
+			client.readContract({
+				...contract,
+				functionName: 'registriesByName',
+				args: [q, 1, FIRST_PAGE],
+			}),
+		),
+		later(
+			client.readContract({
+				...contract,
+				functionName: 'records',
+				args: [0n, q, 0n, 0n, FIRST_PAGE],
+			}),
+		),
 	])
-	return { named: named.map(registryOf), records: anchored.map(recordOf) }
+	if (count === 0) return { named: [], records: [] }
+	return {
+		named: named()[0].map(registryOf),
+		records: anchored()[0].map(recordOf),
+	}
 }
 
 /** The name typed first, then the names beginning with it, then the rest, each by id. */
@@ -176,8 +200,6 @@ export async function findAnchoring(
 	limit: number,
 ): Promise<{ registries: AnchoringRegistry[]; records: AnchoringRecord[] }> {
 	const client = getBatchedClient()
-	if ((await registryCount(client)) === 0)
-		return { registries: [], records: [] }
 	// The index answers by id, so the name typed can sit behind names that contain it.
 	const asked = Math.min(NAME_INDEX_LIMIT, limit * 8)
 	const [{ named, records }, partial] = await Promise.all([
@@ -200,8 +222,6 @@ export const searchAnchoringPage = createServerFn({ method: 'POST' })
 	.inputValidator(z.object({ q: z.string(), page: zPositiveInt() }))
 	.handler(async ({ data: { q, page } }) => {
 		const client = getBatchedClient()
-		if ((await registryCount(client)) === 0)
-			return { registries: [], records: [], more: false }
 		const [{ named, records }, matches] = await Promise.all([
 			exactMatches(client, q),
 			nameIndex(client, q, (page - 1) * ANCHORING_PER_PAGE, ANCHORING_PER_PAGE),
@@ -218,12 +238,14 @@ export const searchAnchoringPage = createServerFn({ method: 'POST' })
 /**
  * A registry's latest events, newest first, and the events the indexer did not answer for.
  * NVNM's tidx keeps them in `anchoring_events`, ordered by registry; a tidx without that table
- * decodes each event in its own query, and one past its time limit fails alone.
+ * decodes each event in its own query, and one past its time limit fails alone. Those scans
+ * wait for `exists`: for an id no registry has they would run back to the first block.
  */
 async function fetchRegistryEvents(
 	chainId: number,
 	registryId: number,
 	limit: number,
+	exists: Promise<boolean>,
 ) {
 	const page = (
 		from: string,
@@ -265,6 +287,7 @@ async function fetchRegistryEvents(
 			return { events: [], unlisted: registryEvents.map((event) => event.name) }
 		}
 	}
+	if (!(await exists)) return { events: [], unlisted: [] }
 	const read = async (event: (typeof registryEvents)[number], since = 0) => {
 		const withRecord = event.inputs.some((input) => input.name === 'recordId')
 		const rows = await page(
@@ -317,45 +340,58 @@ export const fetchAnchoringRegistry = createServerFn({ method: 'POST' })
 	)
 	.handler(async ({ data }) => {
 		const client = getBatchedClient()
-		const [count, total] = await Promise.all([
+		/** `limit` records from `offset`, newest first. */
+		const recordsFrom = (offset: number, limit: number) =>
+			client
+				.readContract({
+					...contract,
+					functionName: 'records',
+					args: [
+						BigInt(data.registryId),
+						'',
+						0n,
+						0n,
+						{ ...FIRST_PAGE, offset: BigInt(offset), limit: BigInt(limit) },
+					],
+				})
+				.then(([rows]) => rows.map(recordOf).reverse())
+		const counts = Promise.all([
 			registryCount(client),
 			recordCount(client, data.registryId),
+		])
+		const listed = fetchRegistryEvents(
+			client.chain.id,
+			data.registryId,
+			ANCHORING_PER_PAGE + 1,
+			counts.then(
+				([count]) => data.registryId <= count,
+				() => false,
+			),
+		)
+		const [[count, total], found, whole] = await Promise.all([
+			counts,
+			later(
+				client.readContract({
+					...contract,
+					functionName: 'registries',
+					args: [BigInt(data.registryId), FIRST_PAGE],
+				}),
+			),
+			// Most registries fit one page, which needs no count to ask for.
+			later(recordsFrom(0, ANCHORING_PER_PAGE)),
 		])
 		if (data.registryId < 1 || data.registryId > count) return null
 		const ids = newestFirst(total, data.page, ANCHORING_PER_PAGE)
 		const oldest = ids.at(-1)
-		const [[registries], records, { events, unlisted }] = await Promise.all([
-			client.readContract({
-				...contract,
-				functionName: 'registries',
-				args: [BigInt(data.registryId), FIRST_PAGE],
-			}),
+		const [records, { events, unlisted }] = await Promise.all([
 			oldest === undefined
 				? []
-				: client
-						.readContract({
-							...contract,
-							functionName: 'records',
-							args: [
-								BigInt(data.registryId),
-								'',
-								0n,
-								0n,
-								{
-									...FIRST_PAGE,
-									offset: BigInt(oldest - 1),
-									limit: BigInt(ids.length),
-								},
-							],
-						})
-						.then(([rows]) => rows.map(recordOf).reverse()),
-			fetchRegistryEvents(
-				client.chain.id,
-				data.registryId,
-				ANCHORING_PER_PAGE + 1,
-			),
+				: total <= ANCHORING_PER_PAGE
+					? whole()
+					: recordsFrom(oldest - 1, ids.length),
+			listed,
 		])
-		const registry = registries[0]
+		const [[registry]] = found()
 		if (!registry) throw new Error(`registry ${data.registryId} not returned`)
 		return { registry: registryOf(registry), records, total, events, unlisted }
 	})
@@ -371,8 +407,6 @@ export const fetchAnchoringRecord = createServerFn({ method: 'POST' })
 	)
 	.handler(async ({ data }) => {
 		const client = getBatchedClient()
-		const total = await recordCount(client, data.registryId)
-		if (data.recordId < 1 || data.recordId > total) return null
 		const version = (index: number) =>
 			client
 				.readContract({
@@ -388,10 +422,18 @@ export const fetchAnchoringRecord = createServerFn({ method: 'POST' })
 				})
 				.then(([rows]) => rows.map(recordOf))
 		// Index 0 asks for the latest.
-		const [latest] = await version(0)
+		const [total, found] = await Promise.all([
+			recordCount(client, data.registryId),
+			later(version(0)),
+		])
+		if (data.recordId < 1 || data.recordId > total) return null
+		const [latest] = found()
 		if (!latest)
 			throw new Error(`record ${data.registryId}/${data.recordId} not returned`)
 		const ids = newestFirst(latest.index, data.page, ANCHORING_PER_PAGE)
-		const versions = (await Promise.all(ids.map(version))).flat()
-		return { latest, versions }
+		// The latest is in hand, and it is most records' only version.
+		const versions = await Promise.all(
+			ids.map((index) => (index === latest.index ? [latest] : version(index))),
+		)
+		return { latest, versions: versions.flat() }
 	})
