@@ -4,7 +4,7 @@ import { erc20Abi, formatUnits } from 'viem'
 import { getChainId } from 'wagmi/actions'
 
 import type { BalancesResponse, TokenBalance } from '#lib/address-balances'
-import { indexer } from '#lib/server/dex-indexer'
+import { addressOf, indexer } from '#lib/server/dex-indexer'
 import {
 	getTokensMetadata,
 	getVerifiedTokens,
@@ -39,6 +39,37 @@ function sortBalances(balances: TokenBalance[]): TokenBalance[] {
 }
 
 /**
+ * At most `limit` tokens `holder`'s balance has changed in. `address_holder_deltas` sorts by
+ * holder, then token: the first and the last are a row each, and only those between are scanned.
+ */
+export async function readHeldTokens(
+	chainId: number,
+	holder: string,
+	limit: number,
+): Promise<Address.Address[]> {
+	const held = `FROM address_holder_deltas WHERE holder = '${holder}'`
+	const [first, last] = await Promise.all(
+		['ASC', 'DESC'].map((order) =>
+			indexer(
+				chainId,
+				`SELECT token ${held} ORDER BY token ${order} LIMIT 1`,
+			).then(([row]) => addressOf(row?.token)),
+		),
+	)
+	if (!first || !last) return []
+	if (first === last) return [first]
+	const between = await indexer(
+		chainId,
+		`SELECT DISTINCT token ${held} AND token > '${first}' AND token < '${last}' LIMIT ${limit}`,
+	)
+	return [
+		first,
+		...between.flatMap((row) => addressOf(row.token) ?? []),
+		last,
+	].slice(0, limit)
+}
+
+/**
  * The address's `maxTokens` largest balances, read from the node for the tokens
  * tidx has seen it hold and every listed token: tidx misses balances set at genesis.
  */
@@ -51,18 +82,11 @@ export async function fetchAddressBalancesData(params: {
 	const maxTokens = params.maxTokens ?? MAX_TOKENS
 
 	const [held, listed] = await Promise.all([
-		indexer(
-			chainId,
-			`SELECT DISTINCT token FROM address_holder_deltas
-			WHERE holder = '${address.toLowerCase()}' LIMIT ${maxTokens}`,
-		),
+		readHeldTokens(chainId, address.toLowerCase(), maxTokens),
 		getVerifiedTokens(chainId),
 	])
 	const tokens = [
-		...new Set([
-			...held.map((row) => String(row.token) as Address.Address),
-			...listed.map((token) => token.address),
-		]),
+		...new Set([...held, ...listed.map((token) => token.address)]),
 	]
 
 	const client = getBatchedClient()
