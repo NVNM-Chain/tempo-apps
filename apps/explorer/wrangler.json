@@ -47,8 +47,8 @@
 		}
 	],
 	"env": {
-		"nvnm": {
-			"name": "explorer-nvnm",
+		"nvnm-canary": {
+			"name": "explorer-nvnm-canary",
 			"routes": [
 				{
 					"custom_domain": true,
@@ -57,7 +57,8 @@
 				}
 			],
 			"vars": {
-				"VITE_TEMPO_ENV": "nvnm",
+				"VITE_TEMPO_ENV": "nvnm-canary",
+				"TIDX_URL": "https://indexer.nvnm.canary.mantrachain.dev",
 				"SENTRY_TRACES_SAMPLE_RATE": "0",
 				"VITE_SENTRY_TRACES_SAMPLE_RATE": "0",
 				"VITE_CONTRACT_VERIFICATION_API_BASE_URL": "https://contracts.tempo.xyz"

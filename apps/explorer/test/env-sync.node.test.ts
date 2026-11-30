@@ -64,21 +64,46 @@ describe('env sync', () => {
 		).toEqual([])
 	})
 
-	it('configures the testnet worker to use its own indexer and domain', () => {
-		expect(wrangler.env['nvnm-testnet']).toMatchObject({
-			name: 'explorer-nvnm-testnet',
+	it.each([
+		['nvnm-canary', 'mantrachain.dev', 'nvnm.canary.mantrachain.dev'],
+		['nvnm-testnet', 'testnet.nvnmchain.io', 'nvnm.testnet.nvnmchain.io'],
+		['nvnm-mainnet', 'mainnet.nvnmchain.io', 'nvnm.mainnet.nvnmchain.io'],
+	] as const)('configures the %s worker like every other network', (env, zone, base) => {
+		expect(wrangler.env[env]).toMatchObject({
+			name: `explorer-${env}`,
 			vars: {
-				VITE_TEMPO_ENV: 'nvnm-testnet',
-				TIDX_URL: 'https://indexer.nvnm.testnet.nvnmchain.io',
+				VITE_TEMPO_ENV: env,
+				TIDX_URL: `https://indexer.${base}`,
+				SENTRY_TRACES_SAMPLE_RATE: '0',
+				VITE_SENTRY_TRACES_SAMPLE_RATE: '0',
 			},
 			routes: [
 				{
 					custom_domain: true,
-					pattern: 'scan.nvnm.testnet.nvnmchain.io',
+					zone_name: zone,
+					pattern: `scan.${base}`,
 				},
 			],
 			browser: { binding: 'BROWSER' },
+			version_metadata: { binding: 'CF_VERSION_METADATA' },
+			workers_dev: true,
+			observability: { enabled: true },
 		})
+		expect(
+			wrangler.env[env].ratelimits.map((limit) => limit.name).sort(),
+		).toEqual([
+			'ASN_RATE_LIMITER',
+			'GLOBAL_RATE_LIMITER',
+			'REQUESTS_RATE_LIMITER',
+			'SIMULATE_RATE_LIMITER',
+		])
+	})
+
+	it('gives each network its own rate-limit namespaces', () => {
+		const ids = Object.values(wrangler.env).flatMap((config) =>
+			config.ratelimits.map((limit) => limit.namespace_id),
+		)
+		expect(new Set(ids).size).toBe(ids.length)
 	})
 
 	it('does not deploy the explorer through GitHub Actions', () => {

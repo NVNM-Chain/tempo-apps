@@ -38,7 +38,7 @@ if [[ -z "$env_name" ]]; then
 fi
 
 case "$env_name" in
-	nvnm | nvnm-testnet | nvnm-mainnet) ;;
+	nvnm-canary | nvnm-testnet | nvnm-mainnet) ;;
 	*)
 		echo "Unsupported env: $env_name" >&2
 		exit 1

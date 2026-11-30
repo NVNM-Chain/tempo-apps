@@ -21,7 +21,7 @@ describe('explorer network switcher hrefs', () => {
 		expect(EXPLORER_NETWORK_OPTIONS).toEqual([
 			expect.objectContaining({ env: 'nvnm-mainnet', host: MAINNET_HOST }),
 			expect.objectContaining({ env: 'nvnm-testnet', host: TESTNET_HOST }),
-			expect.objectContaining({ env: 'nvnm', host: NVNM_HOST }),
+			expect.objectContaining({ env: 'nvnm-canary', host: NVNM_HOST }),
 		])
 		expect(
 			EXPLORER_NETWORK_OPTIONS.some((option) =>
@@ -37,7 +37,7 @@ describe('explorer network switcher hrefs', () => {
 		expect(getActiveExplorerNetworkOption('nvnm-testnet')).toEqual(
 			EXPLORER_NETWORK_OPTIONS[1],
 		)
-		expect(getActiveExplorerNetworkOption('nvnm')).toEqual(
+		expect(getActiveExplorerNetworkOption('nvnm-canary')).toEqual(
 			EXPLORER_NETWORK_OPTIONS[2],
 		)
 	})
@@ -59,8 +59,8 @@ describe('explorer network switcher hrefs', () => {
 				default: { url: TESTNET_HOST },
 			},
 		})
-		expect(chain.formatters).toBe(nvnmChainByEnv.nvnm.formatters)
-		expect(chain.serializers).toBe(nvnmChainByEnv.nvnm.serializers)
+		expect(chain.formatters).toBe(nvnmChainByEnv['nvnm-canary'].formatters)
+		expect(chain.serializers).toBe(nvnmChainByEnv['nvnm-canary'].serializers)
 	})
 
 	it.each([787222, 787223, 7872])("knows chain %i's fee token", (id) => {

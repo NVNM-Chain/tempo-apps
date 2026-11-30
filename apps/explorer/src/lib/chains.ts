@@ -5,7 +5,7 @@ import type { TempoEnv } from './env'
 /**
  * nvnm-tempo-devnet-1 — MANTRA's fork of Tempo v1.12.0. EVM chain id 787222.
  *
- * Displayed as "NVNM Devnet", the label the header switcher and this chain's
+ * Displayed as "NVNM Canary", the label the header switcher and this chain's
  * block explorer use.
  *
  * Spread from `tempoDevnet_` so the chain inherits Tempo's block and
@@ -18,10 +18,10 @@ import type { TempoEnv } from './env'
  * `rpcUrls.default.webSocket[0]` and the live block feed silently stops
  * without it.
  */
-export const nvnmDevnet = defineChain({
+export const nvnmCanary = defineChain({
 	...tempoDevnet_,
 	id: 787222,
-	name: 'NVNM Devnet',
+	name: 'NVNM Canary',
 	rpcUrls: {
 		default: {
 			http: ['https://rpc.nvnm.canary.mantrachain.dev'],
@@ -30,7 +30,7 @@ export const nvnmDevnet = defineChain({
 	},
 	blockExplorers: {
 		default: {
-			name: 'NVNM Devnet Explorer',
+			name: 'NVNM Canary Explorer',
 			url: 'https://scan.nvnm.canary.mantrachain.dev',
 		},
 	},
@@ -59,7 +59,7 @@ export const nvnmTestnet = defineChain({
 	testnet: true,
 })
 
-/** nvnm-mainnet, EVM chain id 7872; spread from `tempoDevnet_` as {@link nvnmDevnet} is. */
+/** nvnm-mainnet, EVM chain id 7872; spread from `tempoDevnet_` as {@link nvnmCanary} is. */
 export const nvnmMainnet = defineChain({
 	...tempoDevnet_,
 	id: 7872,
@@ -83,7 +83,7 @@ export const nvnmMainnet = defineChain({
 
 /** The chain each deployment serves. */
 export const nvnmChainByEnv = {
-	nvnm: nvnmDevnet,
+	'nvnm-canary': nvnmCanary,
 	'nvnm-testnet': nvnmTestnet,
 	'nvnm-mainnet': nvnmMainnet,
 } as const satisfies Record<TempoEnv, unknown>

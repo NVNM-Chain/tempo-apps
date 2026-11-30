@@ -15,13 +15,13 @@ export const clientEnv = clientEnvSchema.parse({
 })
 
 /**
- * Environments this build serves, one per deployment: `nvnm` is the devnet.
+ * Environments this build serves, one per deployment: `nvnm-canary` is the internal canary.
  * The selected build environment is authoritative for both client and server.
  */
-export type TempoEnv = 'nvnm' | 'nvnm-testnet' | 'nvnm-mainnet'
+export type TempoEnv = 'nvnm-canary' | 'nvnm-testnet' | 'nvnm-mainnet'
 
 const TEMPO_ENVS = [
-	'nvnm',
+	'nvnm-canary',
 	'nvnm-testnet',
 	'nvnm-mainnet',
 ] as const satisfies readonly TempoEnv[]
@@ -31,7 +31,7 @@ function normalizeTempoEnv(value: string | undefined): TempoEnv {
 	// value throws rather than silently resolving to another network — the
 	// upstream behaviour turned a typo into an explorer showing the wrong
 	// chain's data while looking perfectly healthy.
-	if (value === undefined || value === '') return 'nvnm'
+	if (value === undefined || value === '') return 'nvnm-canary'
 	const env = TEMPO_ENVS.find((candidate) => candidate === value)
 	if (env) return env
 	throw new Error(

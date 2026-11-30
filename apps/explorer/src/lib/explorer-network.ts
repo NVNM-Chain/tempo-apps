@@ -19,8 +19,8 @@ export const EXPLORER_NETWORK_OPTIONS = [
 		dotClassName: 'bg-amber-400',
 	},
 	{
-		env: 'nvnm',
-		label: 'NVNM Devnet',
+		env: 'nvnm-canary',
+		label: 'NVNM Canary',
 		host: 'https://scan.nvnm.canary.mantrachain.dev',
 		dotClassName: 'bg-amber-400',
 	},
