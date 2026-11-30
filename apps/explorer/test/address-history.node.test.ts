@@ -238,6 +238,28 @@ describe('fetchAddressHistoryData', () => {
 		).resolves.toMatchObject({ total })
 	})
 
+	it.each([
+		['an empty total', 0, {}],
+		['a filtered total', 40, { status: 'reverted' as const }],
+	])('does not recount %s', async (_, stored, filter) => {
+		indexer.mockImplementation(async (_chainId: number, sql: string) =>
+			sql.includes('count()') ? [{ n: stored }] : [],
+		)
+
+		await expect(
+			fetchAddressHistoryData({
+				// Totals are cached by address.
+				address: `0x${String(stored).padStart(40, '5')}`,
+				chainId: 4217,
+				includeKnownEvents: false,
+				searchParams: { include: 'all', limit: 10, sort: 'desc', ...filter },
+			}),
+		).resolves.toMatchObject({ total: stored })
+		expect(indexer.mock.calls.some(([, sql]) => sql.includes('FINAL'))).toBe(
+			false,
+		)
+	})
+
 	it('fetches and reverses the oldest edge without counting', async () => {
 		const olderHash = `0x${'1'.repeat(64)}`
 		const oldestHash = `0x${'2'.repeat(64)}`

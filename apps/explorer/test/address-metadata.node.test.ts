@@ -7,7 +7,10 @@ import {
 
 const { indexer } = vi.hoisted(() => ({ indexer: vi.fn() }))
 
-vi.mock('#lib/server/dex-indexer', () => ({ indexer }))
+vi.mock('#lib/server/dex-indexer', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/dex-indexer')>()),
+	indexer,
+}))
 
 beforeEach(() => {
 	vi.resetAllMocks()
@@ -44,14 +47,18 @@ describe('address metadata', () => {
 
 	it('loads activity boundaries and count from tidx', async () => {
 		indexer.mockImplementation(async (_chainId: number, sql: string) => {
-			if (sql.includes('count()')) return [{ n: 3 }]
+			// Three sent, two received, one of them to itself.
+			if (sql.includes('count()'))
+				return [
+					{ n: sql.includes(' AND ') ? 1 : sql.includes('"from" =') ? 3 : 2 },
+				]
 			return sql.includes('DESC')
 				? [{ tx_hash: '0xnewest', from: '0xsender', at: 300 }]
 				: [{ tx_hash: '0xoldest', from: '0xsender', at: 100 }]
 		})
 		const address = '0x1111111111111111111111111111111111111111'
 		await expect(fetchAddressTxMetadata(4217, address)).resolves.toEqual({
-			count: 3,
+			count: 4,
 			latestTxsBlockTimestamp: 300,
 			oldestTxsBlockTimestamp: 100,
 			oldestTxHash: '0xoldest',

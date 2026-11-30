@@ -8,7 +8,7 @@ import { type AccountType, getAccountType } from '#lib/account'
 import { TOKEN_CREATED_EVENT } from '#lib/abis'
 import { isTip20Address } from '#lib/domain/tip20'
 import { fetchContractCreationData } from '#lib/server/contract-creation'
-import { indexer } from '#lib/server/dex-indexer'
+import { countEither, indexer } from '#lib/server/dex-indexer'
 import {
 	fetchTokenTransferBoundaries,
 	fetchVirtualAddressTransferStats,
@@ -102,14 +102,22 @@ export async function fetchAddressTxMetadata(
 			`SELECT tx_hash, "from", toUnixTimestamp(block_timestamp) AS at FROM receipts
 			WHERE ${involved} ORDER BY ${order} LIMIT 1`,
 		)
-	const [[stats], [oldest], [newest]] = await Promise.all([
-		indexer(chainId, `SELECT count() AS n FROM receipts WHERE ${involved}`),
+	const [count, [oldest], [newest]] = await Promise.all([
+		countEither(
+			(where) =>
+				indexer(
+					chainId,
+					`SELECT count() AS n FROM receipts WHERE ${where.join(' AND ')}`,
+				).then(([row]) => Number(row?.n ?? 0)),
+			[`"from" = '${account}'`],
+			[`"to" = '${account}'`],
+		),
 		edge('block_num, tx_idx'),
 		edge('block_num DESC, tx_idx DESC'),
 	])
 
 	return {
-		count: Number(stats?.n ?? 0),
+		count,
 		latestTxsBlockTimestamp: newest?.at,
 		oldestTxsBlockTimestamp: oldest?.at,
 		oldestTxHash: oldest && String(oldest.tx_hash),

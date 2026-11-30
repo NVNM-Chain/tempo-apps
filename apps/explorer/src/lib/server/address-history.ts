@@ -16,7 +16,12 @@ import {
 } from '#lib/domain/known-events'
 import { type GetTip20MetadataFn, metadataForTokens } from '#lib/domain/tip20'
 import { selectTransactionDescriptionEvents } from '#lib/domain/transaction-activities'
-import { indexer, readDistinct, sqlTime } from '#lib/server/dex-indexer'
+import {
+	countEither,
+	indexer,
+	readDistinct,
+	sqlTime,
+} from '#lib/server/dex-indexer'
 import { getBatchedClient, getTempoChain } from '#wagmi.config'
 
 export const [MAX_LIMIT, DEFAULT_LIMIT] = [10, 10]
@@ -30,7 +35,7 @@ export const SUBMIT_BATCH_SELECTORS = [
 			.map((item) => toFunctionSelector(item as AbiFunction)),
 	),
 ]
-/** The most receipts a total is recounted for with `FINAL`, which takes seconds on a busier address. */
+/** The most receipts a total is recounted for with `FINAL`. */
 const EXACT_TOTAL_MAX = 100_000
 
 export type EnrichedTransaction = {
@@ -256,26 +261,23 @@ export async function fetchAddressHistoryData(params: {
 			chainId,
 			`SELECT count() AS n FROM ${table} WHERE ${where.join(' AND ')}`,
 		).then(([row]) => Number(row?.n ?? 0))
-	// Either side is counted a side at a time, less the receipts on both: an `OR` reads both
-	// columns of every receipt.
-	const countStored = async () => {
+	const countStored = () => {
 		if (searchParams.include !== 'all') return count('receipts')
 		const [sent, received] = (['sent', 'received'] as const).map((include) =>
 			historyFilters(address, { ...searchParams, include }),
 		)
-		const [bySender, byRecipient, byBoth] = await Promise.all(
-			[sent, received, [...sent, ...received]].map((where) =>
-				count('receipts', where),
-			),
-		)
-		return bySender + byRecipient - byBoth
+		return countEither((where) => count('receipts', where), sent, received)
 	}
+	// `FINAL` leaves out the rows tidx holds twice, as the pages do, at a cost that grows with the
+	// address and not with what matches: an empty or a filtered total stays as stored.
+	const stays = (n: number) =>
+		n === 0 ||
+		n > EXACT_TOTAL_MAX ||
+		searchParams.status !== undefined ||
+		searchParams.after !== undefined
 	const requestedTotal = includeTotal
 		? countStored()
-				// `FINAL` leaves out the rows tidx holds twice, as the pages do.
-				.then((n) =>
-					n > EXACT_TOTAL_MAX ? n : count('receipts FINAL').catch(() => n),
-				)
+				.then((n) => (stays(n) ? n : count('receipts FINAL').catch(() => n)))
 				.catch(() => undefined)
 		: undefined
 	if (requestedTotal) cacheHistoryTotal(totalKey, requestedTotal)
