@@ -14,6 +14,8 @@ import { getBatchedClient, getWagmiConfig } from '#wagmi.config'
 export const HOME_MINUTES = 60
 /** Rows in each latest list. */
 const HOME_ROWS = 15
+/** The most blocks the charts read, 25 a second: `blocks` sorts by number, not time. */
+const HOME_BLOCKS_MAX = HOME_MINUTES * 60 * 25
 
 export type HomeStats = {
 	/** The node's newest block. */
@@ -96,7 +98,8 @@ export const fetchHomeStats = createServerFn({ method: 'GET' }).handler(
 				`SELECT ${minute('timestamp')} AS minute, count() AS blocks, sum(gas_used) AS gas,
 					sum(gas_limit) AS gas_limit, min(timestamp_ms) AS first_ms, max(timestamp_ms) AS last_ms,
 					min(num) AS first_num
-				FROM blocks WHERE toUnixTimestamp(timestamp) > ${start} AND num <= ${newestNum}
+				FROM blocks WHERE toUnixTimestamp(timestamp) > ${start}
+					AND num > ${newestNum - HOME_BLOCKS_MAX} AND num <= ${newestNum}
 				GROUP BY minute`,
 			).then(async (minutes) => {
 				// `txs` sorts by block, so a block bound spares a scan of every timestamp.

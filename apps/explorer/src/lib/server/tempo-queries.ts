@@ -42,7 +42,7 @@ export async function fetchVirtualAddressTransferStats(
 	}
 }
 
-/** First/last `Transfer` timestamps for a token, in one raw-logs aggregate. */
+/** First/last `Transfer` timestamps for a token. */
 export async function fetchTokenTransferBoundaries(
 	address: Address.Address,
 	chainId: number,
@@ -51,21 +51,23 @@ export async function fetchTokenTransferBoundaries(
 	latestTimestamp?: unknown
 }> {
 	const tokenAddress = indexedAddress(address)
-	// Raw logs instead of the Transfer CTE: production tidx errors on
-	// aggregate queries over event CTEs, while this aggregate is fast.
-	const result = await QB(chainId)
-		.selectFrom('logs')
-		.select((eb) => [
-			eb.fn.min('block_timestamp').as('oldestTimestamp'),
-			eb.fn.max('block_timestamp').as('latestTimestamp'),
-		])
-		.where('address', '=', tokenAddress)
-		.where('topic0', '=', TRANSFER_TOPIC0)
-		.executeTakeFirst()
+	// `logs` sorts by address, selector and block, so each edge is one row read;
+	// an aggregate reads every transfer the token has.
+	const edge = (direction: SortDirection) =>
+		QB(chainId)
+			.selectFrom('logs')
+			.select('block_timestamp')
+			.where('address', '=', tokenAddress)
+			.where('selector', '=', TRANSFER_TOPIC0)
+			.orderBy('block_num', direction)
+			.orderBy('log_idx', direction)
+			.limit(1)
+			.executeTakeFirst()
+	const [oldest, latest] = await Promise.all([edge('asc'), edge('desc')])
 
 	return {
-		oldestTimestamp: result?.oldestTimestamp,
-		latestTimestamp: result?.latestTimestamp,
+		oldestTimestamp: oldest?.block_timestamp,
+		latestTimestamp: latest?.block_timestamp,
 	}
 }
 

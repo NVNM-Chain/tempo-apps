@@ -11,11 +11,10 @@ export type ListedTransaction = {
 	failed: boolean
 }
 
-/** A call's function name from the known ABIs, else its selector. */
-function method(input: string): string | null {
-	const selector = input.slice(0, 10) as `0x${string}`
+/** A call's function name from the known ABIs, else its selector; none for calldata too short for one. */
+function method(selector: string): string | null {
 	if (selector.length < 10) return null
-	return knownSignature(selector)?.split('(')[0] ?? selector
+	return knownSignature(selector as `0x${string}`)?.split('(')[0] ?? selector
 }
 
 /** How many transactions are indexed. A count stays fast with `FINAL`, so it needs no `distinct`. */
@@ -33,20 +32,30 @@ export async function readTransactions(
 	const rows = distinct(
 		await indexer(
 			chainId,
-			`SELECT hash, block_num, toUnixTimestamp(block_timestamp) AS at, "from", "to", input FROM txs
+			`SELECT hash, block_num, toUnixTimestamp(block_timestamp) AS at, "from", "to" FROM txs
 			ORDER BY block_num DESC, idx DESC LIMIT ${limit} OFFSET ${offset}`,
 		),
 		'hash',
 	)
-	const receipts = rows.length
-		? await indexer(
-				chainId,
-				// `receipts` sorts by block, so the page's blocks spare a scan of every hash.
-				`SELECT tx_hash, status FROM receipts
-				WHERE block_num >= ${Number(rows.at(-1)?.block_num)} AND block_num <= ${Number(rows[0]?.block_num)}
-					AND tx_hash IN (${list(rows.map((row) => String(row.hash)))})`,
-			)
-		: []
+	if (!rows.length) return []
+	// Both tables sort by block, so the page's blocks spare a scan of every hash. Calldata read
+	// with the page would be opened in every part to find the newest rows.
+	const page = (hash: string) =>
+		`block_num >= ${Number(rows.at(-1)?.block_num)} AND block_num <= ${Number(rows[0]?.block_num)}
+			AND ${hash} IN (${list(rows.map((row) => String(row.hash)))})`
+	const [calls, receipts] = await Promise.all([
+		indexer(
+			chainId,
+			`SELECT hash, left(input, 10) AS selector FROM txs WHERE ${page('hash')}`,
+		),
+		indexer(
+			chainId,
+			`SELECT tx_hash, status FROM receipts WHERE ${page('tx_hash')}`,
+		),
+	])
+	const selector = new Map(
+		calls.map((row) => [String(row.hash), String(row.selector)]),
+	)
 	const failed = new Set(
 		receipts
 			.filter((row) => Number(row.status) === 0)
@@ -58,7 +67,7 @@ export async function readTransactions(
 		timestamp: Number(row.at),
 		from: String(row.from) as `0x${string}`,
 		to: row.to ? (String(row.to) as `0x${string}`) : null,
-		method: method(String(row.input ?? '')),
+		method: method(selector.get(String(row.hash)) ?? ''),
 		failed: failed.has(String(row.hash)),
 	}))
 }

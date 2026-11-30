@@ -155,6 +155,7 @@ vi.mock('#wagmi.config', () => ({
 	getWagmiConfig: () => ({}),
 }))
 
+import { TRANSFER_TOPIC0 } from '#lib/domain/erc20'
 import {
 	fetchAddressOldestTx,
 	fetchAddressTxStats,
@@ -227,14 +228,21 @@ describe('tempo-queries', () => {
 		})
 	})
 
-	it('fetchTokenTransferBoundaries returns min/max timestamps', async () => {
+	it('fetchTokenTransferBoundaries reads the first and the last transfer', async () => {
 		mockQueryBuilder.setResponses([
-			{ oldestTimestamp: '10', latestTimestamp: '20' },
+			{ block_timestamp: '10' },
+			{ block_timestamp: '20' },
 		])
 
 		await expect(
 			fetchTokenTransferBoundaries('0x1111' as Address.Address, 1),
 		).resolves.toEqual({ oldestTimestamp: '10', latestTimestamp: '20' })
+		// The sort key's column: `topic0` would read every transfer to order them.
+		expect(mockQueryBuilder.getWhereCalls()).toContainEqual([
+			'selector',
+			'=',
+			TRANSFER_TOPIC0,
+		])
 	})
 
 	it('fetchContractCreationReceipt returns the creation receipt row', async () => {

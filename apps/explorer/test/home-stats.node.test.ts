@@ -78,7 +78,6 @@ function answer(sql: string) {
 				at: 10_000,
 				from: FROM,
 				to: TOKEN,
-				input: '0xa9059cbb',
 			},
 			{
 				hash: FAILED,
@@ -86,8 +85,12 @@ function answer(sql: string) {
 				at: 9_999,
 				from: FROM,
 				to: null,
-				input: '0x',
 			},
+		]
+	if (sql.includes('AS selector'))
+		return [
+			{ hash: FAILED, selector: '0x' },
+			{ hash: TX, selector: '0xa9059cbb' },
 		]
 	if (sql.includes('FROM receipts'))
 		return [
@@ -140,7 +143,7 @@ describe('home stats', () => {
 		)
 		expect(indexer).toHaveBeenCalledWith(
 			31318,
-			expect.stringMatching(/FROM blocks WHERE .* AND num <= 100\s/),
+			expect.stringMatching(/\sAND num > -?\d+ AND num <= 100\s/),
 		)
 	})
 
@@ -184,6 +187,13 @@ describe('home stats', () => {
 				failed: true,
 			}),
 		])
+		// Calldata is read for the page's blocks, not with the page.
+		expect(indexer).toHaveBeenCalledWith(
+			31318,
+			expect.stringMatching(
+				/AS selector FROM txs WHERE block_num >= 99 AND block_num <= 100\s/,
+			),
+		)
 	})
 
 	it('takes its example from the newest successful call to a contract', async () => {
