@@ -41,10 +41,10 @@ function receipt(overrides: Record<string, unknown> = {}) {
 
 const transaction = { hash: HASH, input: '0x', value: 12_345n } as never
 
-/** Answers the page query with `rows` and the count query with `total`. */
+/** Answers the page query with `rows` and each count query with `total`. */
 function answer(rows: Record<string, unknown>[], total = 0) {
 	indexer.mockImplementation(async (_chainId: number, sql: string) =>
-		sql.includes('count()') ? [{ n: total }] : rows,
+		sql.includes(' AS n ') ? [{ n: total }] : rows,
 	)
 }
 
@@ -148,8 +148,8 @@ describe('fetchAddressHistoryData', () => {
 		// Counted once, as stored (each side, and both) and then without copies.
 		expect(
 			queries
-				.filter((sql) => sql.includes('count()'))
-				.map((sql) => sql.includes('FINAL')),
+				.filter((sql) => sql.includes(' AS n '))
+				.map((sql) => sql.includes('uniqExact(block_num, tx_idx)')),
 		).toEqual([false, false, false, true])
 		expect(queries.at(-1)).toContain('(block_num, tx_idx) < (9, 1)')
 	})
@@ -216,13 +216,21 @@ describe('fetchAddressHistoryData', () => {
 	})
 
 	it.each([
-		['leaves tidx’s copies out of a short history’s total', 40, 20, 20],
-		['keeps them when the recount fails', 41, undefined, 41],
-		['keeps them in one too long to recount', 200_000, 199_940, 200_000],
-	])('%s', async (_, stored, exact, total) => {
+		['leaves tidx’s copies out of a short history’s total', 40, 20, 20, {}],
+		[
+			'leaves them out of a filtered total',
+			42,
+			21,
+			21,
+			{ status: 'reverted' as const },
+		],
+		['keeps them when the recount fails', 41, undefined, 41, {}],
+		['keeps them in one too long to recount', 200_000, 199_940, 200_000, {}],
+		['does not recount an empty total', 0, 5, 0, {}],
+	])('%s', async (_, stored, exact, total, filter) => {
 		indexer.mockImplementation(async (_chainId: number, sql: string) => {
-			if (!sql.includes('count()')) return []
-			if (!sql.includes('FINAL')) return [{ n: stored }]
+			if (!sql.includes(' AS n ')) return []
+			if (!sql.includes('uniqExact')) return [{ n: stored }]
 			if (exact === undefined) throw new Error('Indexer query failed (422)')
 			return [{ n: exact }]
 		})
@@ -233,31 +241,9 @@ describe('fetchAddressHistoryData', () => {
 				address: `0x${String(stored).padStart(40, '3')}`,
 				chainId: 4217,
 				includeKnownEvents: false,
-				searchParams: { include: 'all', limit: 10, sort: 'desc' },
-			}),
-		).resolves.toMatchObject({ total })
-	})
-
-	it.each([
-		['an empty total', 0, {}],
-		['a filtered total', 40, { status: 'reverted' as const }],
-	])('does not recount %s', async (_, stored, filter) => {
-		indexer.mockImplementation(async (_chainId: number, sql: string) =>
-			sql.includes('count()') ? [{ n: stored }] : [],
-		)
-
-		await expect(
-			fetchAddressHistoryData({
-				// Totals are cached by address.
-				address: `0x${String(stored).padStart(40, '5')}`,
-				chainId: 4217,
-				includeKnownEvents: false,
 				searchParams: { include: 'all', limit: 10, sort: 'desc', ...filter },
 			}),
-		).resolves.toMatchObject({ total: stored })
-		expect(indexer.mock.calls.some(([, sql]) => sql.includes('FINAL'))).toBe(
-			false,
-		)
+		).resolves.toMatchObject({ total })
 	})
 
 	it('fetches and reverses the oldest edge without counting', async () => {

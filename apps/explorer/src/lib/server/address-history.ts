@@ -35,7 +35,7 @@ export const SUBMIT_BATCH_SELECTORS = [
 			.map((item) => toFunctionSelector(item as AbiFunction)),
 	),
 ]
-/** The most receipts a total is recounted for with `FINAL`. */
+/** The most receipts a total is recounted for. */
 const EXACT_TOTAL_MAX = 100_000
 
 export type EnrichedTransaction = {
@@ -256,28 +256,27 @@ export async function fetchAddressHistoryData(params: {
 		'block_num',
 		'tx_idx',
 	)
-	const count = (table: string, where = filters) =>
+	const count = (rows: string, where = filters) =>
 		indexer(
 			chainId,
-			`SELECT count() AS n FROM ${table} WHERE ${where.join(' AND ')}`,
+			`SELECT ${rows} AS n FROM receipts WHERE ${where.join(' AND ')}`,
 		).then(([row]) => Number(row?.n ?? 0))
 	const countStored = () => {
-		if (searchParams.include !== 'all') return count('receipts')
+		if (searchParams.include !== 'all') return count('count()')
 		const [sent, received] = (['sent', 'received'] as const).map((include) =>
 			historyFilters(address, { ...searchParams, include }),
 		)
-		return countEither((where) => count('receipts', where), sent, received)
+		return countEither((where) => count('count()', where), sent, received)
 	}
-	// `FINAL` leaves out the rows tidx holds twice, as the pages do, at a cost that grows with the
-	// address and not with what matches: an empty or a filtered total stays as stored.
-	const stays = (n: number) =>
-		n === 0 ||
-		n > EXACT_TOTAL_MAX ||
-		searchParams.status !== undefined ||
-		searchParams.after !== undefined
+	// The pages list a receipt tidx holds twice once, so a total within reach of a recount
+	// counts each block and index once.
 	const requestedTotal = includeTotal
 		? countStored()
-				.then((n) => (stays(n) ? n : count('receipts FINAL').catch(() => n)))
+				.then((n) =>
+					n === 0 || n > EXACT_TOTAL_MAX
+						? n
+						: count('uniqExact(block_num, tx_idx)').catch(() => n),
+				)
 				.catch(() => undefined)
 		: undefined
 	if (requestedTotal) cacheHistoryTotal(totalKey, requestedTotal)
