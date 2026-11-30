@@ -251,13 +251,27 @@ export async function fetchAddressHistoryData(params: {
 		'block_num',
 		'tx_idx',
 	)
-	const count = (table: string) =>
+	const count = (table: string, where = filters) =>
 		indexer(
 			chainId,
-			`SELECT count() AS n FROM ${table} WHERE ${filters.join(' AND ')}`,
+			`SELECT count() AS n FROM ${table} WHERE ${where.join(' AND ')}`,
 		).then(([row]) => Number(row?.n ?? 0))
+	// Either side is counted a side at a time, less the receipts on both: an `OR` reads both
+	// columns of every receipt.
+	const countStored = async () => {
+		if (searchParams.include !== 'all') return count('receipts')
+		const [sent, received] = (['sent', 'received'] as const).map((include) =>
+			historyFilters(address, { ...searchParams, include }),
+		)
+		const [bySender, byRecipient, byBoth] = await Promise.all(
+			[sent, received, [...sent, ...received]].map((where) =>
+				count('receipts', where),
+			),
+		)
+		return bySender + byRecipient - byBoth
+	}
 	const requestedTotal = includeTotal
-		? count('receipts')
+		? countStored()
 				// `FINAL` leaves out the rows tidx holds twice, as the pages do.
 				.then((n) =>
 					n > EXACT_TOTAL_MAX ? n : count('receipts FINAL').catch(() => n),

@@ -145,12 +145,12 @@ describe('fetchAddressHistoryData', () => {
 		).resolves.toMatchObject({ total: 1_750, nextCursor: null })
 
 		const queries = indexer.mock.calls.map(([, sql]) => sql as string)
-		// Counted once, as stored and then without copies.
+		// Counted once, as stored (each side, and both) and then without copies.
 		expect(
 			queries
 				.filter((sql) => sql.includes('count()'))
 				.map((sql) => sql.includes('FINAL')),
-		).toEqual([false, true])
+		).toEqual([false, false, false, true])
 		expect(queries.at(-1)).toContain('(block_num, tx_idx) < (9, 1)')
 	})
 
@@ -180,6 +180,39 @@ describe('fetchAddressHistoryData', () => {
 
 		expect(first.transactions).toHaveLength(2)
 		expect(first.nextCursor).toBe(next && btoa(next))
+	})
+
+	it('counts either side a side at a time, less the receipts on both', async () => {
+		indexer.mockImplementation(async (_chainId: number, sql: string) => {
+			if (!sql.includes('count()')) return []
+			if (sql.includes(' OR ')) throw new Error(`scans both columns: ${sql}`)
+			const [bySender, byRecipient] = ['"from" =', '"to" ='].map((side) =>
+				sql.includes(side),
+			)
+			return [
+				{ n: bySender && byRecipient ? 10_000 : bySender ? 150_000 : 60_000 },
+			]
+		})
+
+		await expect(
+			fetchAddressHistoryData({
+				address: `0x${'4'.repeat(40)}`,
+				chainId: 4217,
+				includeKnownEvents: false,
+				searchParams: {
+					include: 'all',
+					limit: 10,
+					sort: 'desc',
+					status: 'success',
+				},
+			}),
+		).resolves.toMatchObject({ total: 200_000 })
+		// Each count keeps the page's other filters.
+		expect(
+			indexer.mock.calls.every(
+				([, sql]) => !sql.includes('count()') || sql.includes('status = 1'),
+			),
+		).toBe(true)
 	})
 
 	it.each([
