@@ -12,7 +12,7 @@ Each network has its own deployment. Routes and parameters are the same on every
 
 | Network | URL | Redirects from |
 | --- | --- | --- |
-| nvnm | https://scan.nvnm.canary.mantrachain.dev | - |
+| nvnm-canary | https://scan.nvnm.canary.mantrachain.dev | - |
 | nvnm-testnet | https://scan.nvnm.testnet.nvnmchain.io | - |
 | nvnm-mainnet | https://scan.nvnm.mainnet.nvnmchain.io | - |
 

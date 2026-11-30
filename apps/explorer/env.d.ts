@@ -18,7 +18,7 @@ interface EnvironmentVariables {
 	readonly DEVNET_RPC_URL: string | undefined
 	readonly DEVNET_TIDX_URL: string | undefined
 
-	readonly VITE_TEMPO_ENV: 'nvnm' | 'nvnm-testnet' | 'nvnm-mainnet'
+	readonly VITE_TEMPO_ENV: 'nvnm-canary' | 'nvnm-testnet' | 'nvnm-mainnet'
 }
 
 interface ImportMetaEnv extends EnvironmentVariables {}

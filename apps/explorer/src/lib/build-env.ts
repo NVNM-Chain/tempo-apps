@@ -2,12 +2,16 @@ import * as z from 'zod/mini'
 
 const enabledSchema = z.stringbool()
 
-const canonicalTempoEnvSchema = z.enum(['nvnm', 'nvnm-testnet', 'nvnm-mainnet'])
+const canonicalTempoEnvSchema = z.enum([
+	'nvnm-canary',
+	'nvnm-testnet',
+	'nvnm-mainnet',
+])
 
 // Tempo's `moderato`/`presto` aliases are gone with their networks.
 export const tempoEnvSchema = z.prefault(
 	z.pipe(z.string(), canonicalTempoEnvSchema),
-	'nvnm',
+	'nvnm-canary',
 )
 
 /** A `devnet` build's compiled-in backend overrides (see vite.config.ts). */

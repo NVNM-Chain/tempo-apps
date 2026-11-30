@@ -30,7 +30,7 @@ describe('Explorer Orchestra routing', () => {
 		})
 	})
 	it.each([
-		['nvnm', 787222],
+		['nvnm-canary', 787222],
 		['nvnm-testnet', 787223],
 		['nvnm-mainnet', 7872],
 	])('selects the %s chain RPC without credentials', (environment, chainId) => {

@@ -43,8 +43,8 @@ describe('indexing headers', () => {
 })
 
 describe('canonical urls and schema.org payload', () => {
-	it('builds canonical urls for the nvnm env', () => {
-		expect(getCanonicalExplorerUrl('nvnm', '/tokens')).toBe(
+	it('builds canonical urls for the nvnm-canary env', () => {
+		expect(getCanonicalExplorerUrl('nvnm-canary', '/tokens')).toBe(
 			`https://${NVNM_HOST}/tokens`,
 		)
 	})
@@ -56,7 +56,7 @@ describe('canonical urls and schema.org payload', () => {
 	})
 
 	it('describes the application as the NVNMChain explorer', () => {
-		expect(getExplorerWebApplication('nvnm')).toMatchObject({
+		expect(getExplorerWebApplication('nvnm-canary')).toMatchObject({
 			'@id': `https://${NVNM_HOST}/#application`,
 			name: 'NVNMChain Explorer',
 			url: `https://${NVNM_HOST}/`,

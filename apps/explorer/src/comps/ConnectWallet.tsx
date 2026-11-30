@@ -128,7 +128,7 @@ function ConnectWalletInner({
 		<div className="flex items-stretch gap-2 justify-end min-w-0 flex-1">
 			<ConnectedAddress />
 			{/* Testnet's RPC does not expose the faucet method. */}
-			{getTempoEnv() === 'nvnm' && <FundAccountButton />}
+			{getTempoEnv() === 'nvnm-canary' && <FundAccountButton />}
 			{showAddChain && !isSupported && (
 				<Button
 					className="w-fit"

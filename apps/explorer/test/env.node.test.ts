@@ -26,7 +26,7 @@ afterEach(() => {
 
 describe('deployment network selection', () => {
 	it.each([
-		['nvnm', true],
+		['nvnm-canary', true],
 		['nvnm-mainnet', false],
 		['nvnm-testnet', true],
 	])('serves %s regardless of the request hostname', (env, testnet) => {
@@ -37,7 +37,7 @@ describe('deployment network selection', () => {
 
 	it('defaults to the NVNM devnet when no network is configured', () => {
 		vi.stubEnv('VITE_TEMPO_ENV', undefined)
-		expect(getTempoEnv()).toBe('nvnm')
+		expect(getTempoEnv()).toBe('nvnm-canary')
 	})
 
 	it('rejects an invalid network even on a recognized hostname', () => {
