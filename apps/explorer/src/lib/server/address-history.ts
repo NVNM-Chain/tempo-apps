@@ -16,7 +16,12 @@ import {
 } from '#lib/domain/known-events'
 import { type GetTip20MetadataFn, metadataForTokens } from '#lib/domain/tip20'
 import { selectTransactionDescriptionEvents } from '#lib/domain/transaction-activities'
-import { indexer, readDistinct, sqlTime } from '#lib/server/dex-indexer'
+import {
+	countEither,
+	indexer,
+	readDistinct,
+	sqlTime,
+} from '#lib/server/dex-indexer'
 import { getBatchedClient, getTempoChain } from '#wagmi.config'
 
 export const [MAX_LIMIT, DEFAULT_LIMIT] = [10, 10]
@@ -30,7 +35,7 @@ export const SUBMIT_BATCH_SELECTORS = [
 			.map((item) => toFunctionSelector(item as AbiFunction)),
 	),
 ]
-/** The most receipts a total is recounted for with `FINAL`, which takes seconds on a busier address. */
+/** The most receipts a total is recounted for. */
 const EXACT_TOTAL_MAX = 100_000
 
 export type EnrichedTransaction = {
@@ -251,30 +256,26 @@ export async function fetchAddressHistoryData(params: {
 		'block_num',
 		'tx_idx',
 	)
-	const count = (table: string, where = filters) =>
+	const count = (rows: string, where = filters) =>
 		indexer(
 			chainId,
-			`SELECT count() AS n FROM ${table} WHERE ${where.join(' AND ')}`,
+			`SELECT ${rows} AS n FROM receipts WHERE ${where.join(' AND ')}`,
 		).then(([row]) => Number(row?.n ?? 0))
-	// Either side is counted a side at a time, less the receipts on both: an `OR` reads both
-	// columns of every receipt.
-	const countStored = async () => {
-		if (searchParams.include !== 'all') return count('receipts')
+	const countStored = () => {
+		if (searchParams.include !== 'all') return count('count()')
 		const [sent, received] = (['sent', 'received'] as const).map((include) =>
 			historyFilters(address, { ...searchParams, include }),
 		)
-		const [bySender, byRecipient, byBoth] = await Promise.all(
-			[sent, received, [...sent, ...received]].map((where) =>
-				count('receipts', where),
-			),
-		)
-		return bySender + byRecipient - byBoth
+		return countEither((where) => count('count()', where), sent, received)
 	}
+	// The pages list a receipt tidx holds twice once, so a total within reach of a recount
+	// counts each block and index once.
 	const requestedTotal = includeTotal
 		? countStored()
-				// `FINAL` leaves out the rows tidx holds twice, as the pages do.
 				.then((n) =>
-					n > EXACT_TOTAL_MAX ? n : count('receipts FINAL').catch(() => n),
+					n === 0 || n > EXACT_TOTAL_MAX
+						? n
+						: count('uniqExact(block_num, tx_idx)').catch(() => n),
 				)
 				.catch(() => undefined)
 		: undefined

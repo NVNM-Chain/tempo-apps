@@ -98,6 +98,21 @@ export async function readDistinct(
 	return rows.slice(0, size)
 }
 
+/**
+ * How many rows match `a` or `b`: each counted alone, less those matching both. An `OR`
+ * between two columns reads both of every row.
+ */
+export async function countEither(
+	count: (where: string[]) => Promise<number>,
+	a: string[],
+	b: string[],
+): Promise<number> {
+	const [first, second, both] = await Promise.all(
+		[a, b, [...a, ...b]].map(count),
+	)
+	return first + second - both
+}
+
 /** Indexer values are interpolated into SQL, so only lowercase hex passes. */
 export function addressOf(value: unknown): Address | undefined {
 	const text = String(value).toLowerCase()

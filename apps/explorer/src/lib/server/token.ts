@@ -4,12 +4,15 @@ import { erc20Abi } from 'viem'
 import { getChainId } from 'wagmi/actions'
 import * as z from 'zod/mini'
 import { TOKEN_COUNT_MAX } from '#lib/constants'
+import { readHeldTokens } from '#lib/server/address-balances'
 import { indexer } from '#lib/server/dex-indexer'
 import { getTokensMetadata } from '#lib/server/verified-tokens'
 import { zAddress } from '#lib/zod'
 import { getBatchedClient, getWagmiConfig } from '#wagmi.config.ts'
 
 const COUNT_CAP = TOKEN_COUNT_MAX
+/** The most tokens an account's transfers are read for, a query each. */
+const ACCOUNT_TOKENS_MAX = 10
 
 /**
  * Resolves `total`/`totalCapped` for the numbered-pagination UI: prefer the
@@ -196,29 +199,69 @@ async function indexedTransfers(params: {
 	direction?: 'in' | 'out' | undefined
 }) {
 	const { account, direction } = params
-	const filters = [
-		params.token && `token = '${params.token}'`,
+	const side =
 		account &&
-			(direction === 'in'
-				? `"to" = '${account}'`
-				: direction === 'out'
-					? `"from" = '${account}'`
-					: `("from" = '${account}' OR "to" = '${account}')`),
-	].filter(Boolean)
-	const where = filters.length ? `WHERE ${filters.join(' AND ')}` : ''
-	const [rows, [counted]] = await Promise.all([
+		(direction === 'in'
+			? `"to" = '${account}'`
+			: direction === 'out'
+				? `"from" = '${account}'`
+				: `("from" = '${account}' OR "to" = '${account}')`)
+	const where = (token: string | undefined = params.token) => {
+		const filters = [token && `token = '${token}'`, side].filter(Boolean)
+		return filters.length ? `WHERE ${filters.join(' AND ')}` : ''
+	}
+	const offset = (params.page - 1) * params.limit
+	const read = (token: string | undefined, take: number, skip: number) =>
 		indexer(
 			params.chainId,
 			`SELECT token, "from", "to", toString(amount) AS value, tx_hash, block_num, log_idx,
 				toUnixTimestamp(block_timestamp) AS timestamp
-			FROM token_transfers ${where}
+			FROM token_transfers ${where(token)}
 			ORDER BY block_num DESC, log_idx DESC
-			LIMIT ${params.limit} OFFSET ${(params.page - 1) * params.limit}`,
-		),
+			LIMIT ${take} OFFSET ${skip}`,
+		)
+	// `token_transfers` sorts by token, so only one token's transfers are read in block order: an
+	// account's are read a token at a time. tidx names no tokens for the zero address.
+	const held: Promise<string[]> =
+		account && !params.token
+			? readHeldTokens(params.chainId, account, ACCOUNT_TOKENS_MAX + 1)
+			: Promise.resolve([])
+	const [rows, counted] = await Promise.all([
+		held.then(async (tokens) => {
+			if (tokens.length === 1) return read(tokens[0], params.limit, offset)
+			const reach = offset + params.limit
+			// Several tokens' newest rows hold the page wherever it falls among them. With none, past
+			// ACCOUNT_TOKENS_MAX of them or past COUNT_CAP rows, one query reads the page.
+			if (
+				tokens.length === 0 ||
+				tokens.length > ACCOUNT_TOKENS_MAX ||
+				tokens.length * reach > COUNT_CAP
+			)
+				return read(params.token, params.limit, offset)
+			const newest = await Promise.all(
+				tokens.map((token) => read(token, reach, 0)),
+			)
+			return newest
+				.flat()
+				.sort(
+					(a, b) =>
+						Number(b.block_num) - Number(a.block_num) ||
+						Number(b.log_idx) - Number(a.log_idx),
+				)
+				.slice(offset, reach)
+		}),
+		// The total shows no more than COUNT_CAP: a row past it spares counting every match.
 		indexer(
 			params.chainId,
-			`SELECT count() AS n FROM token_transfers ${where}`,
-		),
+			`SELECT 1 AS more FROM token_transfers ${where()} LIMIT 1 OFFSET ${COUNT_CAP}`,
+		).then(async ([more]) => {
+			if (more) return COUNT_CAP + 1
+			const [exact] = await indexer(
+				params.chainId,
+				`SELECT count() AS n FROM token_transfers ${where()}`,
+			)
+			return exact ? Number(exact.n) : undefined
+		}),
 	])
 	return {
 		transfers: rows.map((row) => ({
@@ -232,7 +275,7 @@ async function indexedTransfers(params: {
 			timestamp: String(row.timestamp),
 		})),
 		...resolveTotal({
-			exactCount: counted ? Number(counted.n) : undefined,
+			exactCount: counted,
 			page: params.page,
 			limit: params.limit,
 			rows: rows.length,

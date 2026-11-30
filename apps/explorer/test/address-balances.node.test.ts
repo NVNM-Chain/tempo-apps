@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchAddressBalancesData } from '#lib/server/address-balances'
+import {
+	fetchAddressBalancesData,
+	readHeldTokens,
+} from '#lib/server/address-balances'
 
 const { indexer, getVerifiedTokens, readContract } = vi.hoisted(() => ({
 	indexer: vi.fn(),
@@ -7,7 +10,10 @@ const { indexer, getVerifiedTokens, readContract } = vi.hoisted(() => ({
 	readContract: vi.fn(),
 }))
 
-vi.mock('#lib/server/dex-indexer', () => ({ indexer }))
+vi.mock('#lib/server/dex-indexer', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/dex-indexer')>()),
+	indexer,
+}))
 vi.mock('#lib/server/verified-tokens', () => ({
 	getVerifiedTokens,
 	getTokensMetadata: async (tokens: string[]) =>
@@ -34,6 +40,31 @@ beforeEach(() => {
 		async ({ address }) =>
 			({ [GENESIS]: 5n, [token(3)]: 7n })[address as string] ?? 0n,
 	)
+})
+
+describe('held tokens', () => {
+	it('reads the first and the last token, and scans only between them', async () => {
+		indexer.mockImplementation(async (_chainId: number, sql: string) => [
+			{ token: token(sql.includes('ASC') ? 1 : sql.includes('DESC') ? 4 : 2) },
+		])
+
+		await expect(readHeldTokens(1, ADDRESS, 50)).resolves.toEqual([
+			token(1),
+			token(2),
+			token(4),
+		])
+		expect(indexer.mock.calls.at(-1)?.[1]).toContain(
+			`token > '${token(1)}' AND token < '${token(4)}'`,
+		)
+	})
+
+	it('scans nothing for a holder of one token', async () => {
+		indexer.mockResolvedValue([{ token: token(1) }])
+
+		await expect(readHeldTokens(1, ADDRESS, 50)).resolves.toEqual([token(1)])
+		expect(indexer).toHaveBeenCalledTimes(2)
+		for (const [, sql] of indexer.mock.calls) expect(sql).toContain('LIMIT 1')
+	})
 })
 
 describe('address balances', () => {
