@@ -11,7 +11,7 @@ import { zAddress } from '#lib/zod'
 import { getBatchedClient, getWagmiConfig } from '#wagmi.config.ts'
 
 const COUNT_CAP = TOKEN_COUNT_MAX
-/** The most tokens an account's transfers are read for, a query each; past it one query reads them all. */
+/** The most tokens an account's transfers are read for, a query each. */
 const ACCOUNT_TOKENS_MAX = 10
 
 /**
@@ -224,17 +224,22 @@ async function indexedTransfers(params: {
 	// account's are read a token at a time. tidx names no tokens for the zero address.
 	const held: Promise<string[]> =
 		account && !params.token
-			? readHeldTokens(params.chainId, account, ACCOUNT_TOKENS_MAX + 1).then(
-					(tokens) => (tokens.length > ACCOUNT_TOKENS_MAX ? [] : tokens),
-				)
+			? readHeldTokens(params.chainId, account, ACCOUNT_TOKENS_MAX + 1)
 			: Promise.resolve([])
 	const [rows, counted] = await Promise.all([
 		held.then(async (tokens) => {
-			if (tokens.length < 2)
-				return read(tokens[0] ?? params.token, params.limit, offset)
-			// Each token's newest rows, enough to hold the page wherever it falls among them.
+			if (tokens.length === 1) return read(tokens[0], params.limit, offset)
+			const reach = offset + params.limit
+			// Several tokens' newest rows hold the page wherever it falls among them. With none, past
+			// ACCOUNT_TOKENS_MAX of them or past COUNT_CAP rows, one query reads the page.
+			if (
+				tokens.length === 0 ||
+				tokens.length > ACCOUNT_TOKENS_MAX ||
+				tokens.length * reach > COUNT_CAP
+			)
+				return read(params.token, params.limit, offset)
 			const newest = await Promise.all(
-				tokens.map((token) => read(token, offset + params.limit, 0)),
+				tokens.map((token) => read(token, reach, 0)),
 			)
 			return newest
 				.flat()
@@ -243,7 +248,7 @@ async function indexedTransfers(params: {
 						Number(b.block_num) - Number(a.block_num) ||
 						Number(b.log_idx) - Number(a.log_idx),
 				)
-				.slice(offset, offset + params.limit)
+				.slice(offset, reach)
 		}),
 		// The total shows no more than COUNT_CAP: a row past it spares counting every match.
 		indexer(

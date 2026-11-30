@@ -123,6 +123,23 @@ describe('account transfer direction', () => {
 		for (const sql of reads) expect(sql).toContain('LIMIT 10 OFFSET 0')
 	})
 
+	it.each([
+		[
+			'tokens',
+			Array.from({ length: 11 }, (_, i) => `0x${`${i}`.padStart(40, 'c')}`),
+			1,
+		],
+		['rows of several tokens', [A, B], 600],
+	])('reads the account’s page at once past too many %s', async (_, tokens, page) => {
+		answer({ tokens })
+
+		await fetchAccountTransfers({ data: { account, page, limit: 10 } })
+		const reads = queries().filter((sql) => sql.includes('ORDER BY block_num'))
+		expect(reads).toHaveLength(1)
+		expect(reads[0]).not.toContain('token =')
+		expect(reads[0]).toContain(`LIMIT 10 OFFSET ${(page - 1) * 10}`)
+	})
+
 	it('does not count past what the total shows', async () => {
 		indexer.mockImplementation(async (_chainId: number, sql: string) =>
 			sql.includes('OFFSET 10000') ? [{ more: 1 }] : [],
