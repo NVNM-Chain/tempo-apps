@@ -15,6 +15,7 @@ afterEach(() => {
 })
 
 it('reports nowhere when the build names no DSN', () => {
+	vi.stubEnv('VITE_SENTRY_DSN', '')
 	initSentry({} as never)
 	expect(init).not.toHaveBeenCalled()
 })
