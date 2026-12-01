@@ -9,14 +9,13 @@ function getSampleRate(value: string | undefined): number {
 	return Math.min(parsed, 1)
 }
 
-const SENTRY_DSN =
-	'https://0f252c4cc335811d53f9e996b8a3450a@o4510262603481088.ingest.us.sentry.io/4510858114564096'
-
 export function initSentry(
 	router: Parameters<typeof Sentry.tanstackRouterBrowserTracingIntegration>[0],
 ): void {
+	const dsn = import.meta.env.VITE_SENTRY_DSN
+	if (!dsn) return
 	Sentry.init({
-		dsn: SENTRY_DSN,
+		dsn,
 		release: __BUILD_VERSION__,
 		sendDefaultPii: false,
 		beforeSend: (event) => {
