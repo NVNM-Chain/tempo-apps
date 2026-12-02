@@ -24,9 +24,7 @@ import {
 	useDisconnect,
 	useSwitchChain,
 } from 'wagmi'
-import { tempoModerato } from 'viem/chains'
 import { Actions } from 'viem/tempo'
-import { alphausd } from 'viem/tokens'
 import { Hooks } from 'wagmi/tempo'
 import { useTokenListMembership } from '#comps/TokenListMembership'
 import { cx } from '#lib/css'
@@ -249,8 +247,6 @@ function ConnectedAddress() {
 	)
 }
 
-const ALPHA_USD = alphausd.addresses[tempoModerato.id]
-
 /** Whether `client`'s node serves Tempo's faucet, which it does only when run with `--faucet.enabled`. */
 export function servesFaucet(
 	client: Pick<Client, 'request'>,
@@ -305,11 +301,11 @@ function FundAccountButton() {
 
 		fundAccount.mutate(undefined, {
 			onSuccess: async () => {
-				if (!userToken.data?.address) {
+				// The network's own fee token: Tempo testnet's AlphaUSD is on no NVNM chain.
+				if (TEMPO_FEE_TOKEN && !userToken.data?.address) {
 					setStatus('setting-fee')
 					setFeeToken.mutate(
-						// The network's own fee token: AlphaUSD is Tempo testnet's.
-						{ token: TEMPO_FEE_TOKEN ?? ALPHA_USD, account: address },
+						{ token: TEMPO_FEE_TOKEN, account: address },
 						{
 							onSuccess: () => setStatus('done'),
 							onError: () => setStatus('unset'),
