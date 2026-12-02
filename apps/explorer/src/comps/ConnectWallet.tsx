@@ -281,7 +281,7 @@ function FundAccountButton() {
 	const userToken = Hooks.fee.useUserToken({ account: address })
 
 	const [status, setStatus] = React.useState<
-		'idle' | 'funding' | 'setting-fee' | 'done'
+		'idle' | 'funding' | 'setting-fee' | 'done' | 'unset'
 	>('idle')
 
 	const fundAccount = useMutation({
@@ -308,10 +308,11 @@ function FundAccountButton() {
 				if (!userToken.data?.address) {
 					setStatus('setting-fee')
 					setFeeToken.mutate(
-						{ token: ALPHA_USD, account: address },
+						// The network's own fee token: AlphaUSD is Tempo testnet's.
+						{ token: TEMPO_FEE_TOKEN ?? ALPHA_USD, account: address },
 						{
 							onSuccess: () => setStatus('done'),
-							onError: () => setStatus('done'),
+							onError: () => setStatus('unset'),
 						},
 					)
 				} else {
@@ -324,10 +325,10 @@ function FundAccountButton() {
 
 	if (!address || !faucet.data) return null
 
-	if (status === 'done') {
+	if (status === 'done' || status === 'unset') {
 		return (
 			<span className="label-12 text-tertiary flex items-center gap-1">
-				Funded!
+				{status === 'done' ? 'Funded!' : 'Funded, fee token not set'}
 			</span>
 		)
 	}
