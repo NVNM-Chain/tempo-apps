@@ -3,6 +3,7 @@ import * as Value from 'ox/Value'
 import type { AccountType } from '#lib/account'
 import { getTempoChain } from '#wagmi.config.ts'
 import { getTempoEnv } from '#lib/env'
+import { getCanonicalExplorerUrl } from '#lib/explorer-indexing'
 import {
 	dexPairLabel,
 	type KnownEvent,
@@ -25,7 +26,8 @@ import type { TxData as TxDataQuery } from '#lib/queries'
 
 // ============ Constants ============
 
-export const OG_BASE_URL = 'https://og.tempo.xyz'
+export const OG_BASE_URL =
+	getCanonicalExplorerUrl(getTempoEnv(), '/og') ?? '/og'
 
 export function buildZonePortalOgImageUrl(address: string): string {
 	return buildZonePortalOgUrl(OG_BASE_URL, address, getTempoEnv())

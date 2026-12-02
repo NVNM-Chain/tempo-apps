@@ -199,3 +199,9 @@ test('an ordinary USD payment has one total without counting its fee twice', () 
 	)
 	expect(url.searchParams.get('total')).toBe('$0.11')
 })
+
+test('card URLs are on the explorer, not og.tempo.xyz', () => {
+	expect(buildOgImageUrl(data, hash, [])).toMatch(
+		`https://scan.nvnm.canary.mantrachain.dev/og/tx/${hash}?`,
+	)
+})

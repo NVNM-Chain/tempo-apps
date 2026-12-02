@@ -1,0 +1,2 @@
+# Every social-card URL (OG_BASE_URL in src/lib/og.ts) gets the one NVNMChain card.
+/og/* /og.webp 200

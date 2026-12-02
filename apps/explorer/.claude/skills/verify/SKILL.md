@@ -26,16 +26,6 @@ rate-limited and occasionally 502 (transient — retry before concluding).
 - Cold address-metadata lookups take 7–9s upstream (count queries); warm repeats
   are sub-second (30s in-process cache). Set `--max-time 90` on cold fetches.
 
-## OG card rendering (apps/og)
-
-Cards render in a separate worker (og.tempo.xyz). To see actual pixels locally:
-
-```bash
-cd apps/og && pnpm exec wrangler dev --port 8799
-curl "http://localhost:8799/token/<addr>?name=X&symbol=Y&supply=1.00" -o card.webp
-sips -s format png card.webp --out card.png   # then Read the png
-```
-
 ## Useful fixtures (testnet, chainId 42431)
 
 - Verified token with holders/created: `0x20C0000000000000000000000000000000000001` (AlphaUSD)
