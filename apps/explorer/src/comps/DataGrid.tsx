@@ -166,11 +166,12 @@ export function DataGrid(props: DataGrid.Props) {
 									/>
 								)}
 								{Array.from({ length: maxLines }, (_, lineIndex) => {
-									const key = `line-${rowIndex}-${lineIndex}`
+									// Within the row, not by its index: a keyed row that moves up keeps its cells mounted.
+									const key = `line-${lineIndex}`
 									return (
 										<React.Fragment key={key}>
 											{item.cells.map((cell, cellIndex) => {
-												const key = `cell-${rowIndex}-${cellIndex}-${lineIndex}`
+												const key = `cell-${cellIndex}-${lineIndex}`
 												const column = activeColumns[cellIndex]
 												const lines = Array.isArray(cell) ? cell : [cell]
 												const content = lines[lineIndex] ?? null
