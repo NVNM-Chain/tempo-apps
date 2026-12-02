@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { ConnectWallet } from '#comps/ConnectWallet'
+import { ConnectWallet, servesFaucet } from '#comps/ConnectWallet'
 
 vi.mock('@tanstack/react-router', () => ({
 	ClientOnly: ({ children }: { children: ReactNode }) => children,
@@ -42,21 +42,41 @@ vi.mock('#lib/env.ts', () => ({
 	isTestnet: () => true,
 }))
 
-function renderConnectedWallet() {
+/** The wallet, connected, with what the node said of its faucet if it was asked. */
+function renderConnectedWallet(faucet?: boolean) {
+	const client = new QueryClient()
+	if (faucet !== undefined) client.setQueryData(['faucet', 787223], faucet)
 	return renderToStaticMarkup(
 		createElement(
 			QueryClientProvider,
-			{ client: new QueryClient() },
+			{ client },
 			createElement(ConnectWallet),
 		),
 	)
 }
 
 describe('NVNM testnet wallet actions', () => {
-	it('does not offer the unsupported RPC faucet', () => {
-		const html = renderConnectedWallet()
-		expect(html).toContain('Connected as')
-		expect(html).not.toContain('Fund from faucet')
+	it('offers the faucet only where the node serves it', () => {
+		expect(renderConnectedWallet()).toContain('Connected as')
+		expect(renderConnectedWallet()).not.toContain('Fund from faucet')
+		expect(renderConnectedWallet(false)).not.toContain('Fund from faucet')
+		expect(renderConnectedWallet(true)).toContain('Fund from faucet')
+	})
+
+	it('asks the node for its faucet without funding anyone', async () => {
+		const node = (code?: number) => ({
+			request: vi.fn(() =>
+				Promise.reject(Object.assign(new Error(), { code })),
+			),
+		})
+		const faucet = node(-32602) // invalid params: no address to fund
+		expect(await servesFaucet(faucet)).toBe(true)
+		expect(faucet.request).toHaveBeenCalledWith({
+			method: 'tempo_fundAddress',
+			params: [],
+		})
+		expect(await servesFaucet(node(-32601))).toBe(false) // method not found
+		await expect(servesFaucet(node())).rejects.toThrow() // a timeout: not cached
 	})
 
 	it('names the selected network when adding it to a wallet', () => {
