@@ -427,7 +427,7 @@ function Payout(props: {
 	token: Address.Address
 	/** Whether the panel shows: a hidden tab still renders its rows, and simulates nothing. */
 	visible: boolean
-	/** What the list shows held: the checks run again when it changes. */
+	/** What the list shows held. */
 	amount: string
 }): React.JSX.Element {
 	const { recipient, token, amount } = props
@@ -435,6 +435,12 @@ function Payout(props: {
 	const connection = useConnection()
 	const connected = connection.status === 'connected'
 	const onChain = connection.chainId === chain.id
+	const { attempt, waiting, unconfirmed, minedAt } = usePayouts(
+		recipient,
+		token,
+	)
+	// Both checks run again when the listed amount changes or a payout mines, and only while they are enabled.
+	const scopeKey = [amount, minedAt].join()
 	const simulation = useSimulateContract({
 		// Also binds the write to this chain: a wallet on another one is refused, not sent there.
 		chainId: chain.id,
@@ -442,7 +448,7 @@ function Payout(props: {
 		abi: Abis.feeManager,
 		functionName: 'distributeFees',
 		args: [recipient, token],
-		scopeKey: amount,
+		scopeKey,
 		// From the connected wallet, which it needs on this chain.
 		query: { enabled: props.visible && connected && onChain },
 	})
@@ -453,17 +459,13 @@ function Payout(props: {
 		abi: Abis.feeManager,
 		functionName: 'collectedFees',
 		args: [recipient, token],
-		scopeKey: amount,
+		scopeKey,
 		query: { enabled: props.visible },
 	})
 	const write = useWriteContract({
 		// Never collected: once its row goes, nothing observes the write, which the status line and the tab still read.
 		mutation: { meta: { payout: true }, gcTime: Number.POSITIVE_INFINITY },
 	})
-	const { attempt, waiting, unconfirmed, minedAt } = usePayouts(
-		recipient,
-		token,
-	)
 	// Aborted when the row goes, hides or changes recipient, token or wallet: a click still reading then sends nothing.
 	const stop = React.useRef<AbortController>(null)
 	// biome-ignore lint/correctness/useExhaustiveDependencies: each of these changing ends the click before it
@@ -473,15 +475,6 @@ function Payout(props: {
 		return () => controller.abort()
 	}, [recipient, token, props.visible, connection.address, connection.chainId])
 	const busy = React.useRef(false)
-
-	const { refetch } = simulation
-	const { refetch: reread } = held
-	React.useEffect(() => {
-		if (minedAt === undefined) return
-		// A payout changed what is held.
-		void refetch()
-		void reread()
-	}, [minedAt, refetch, reread])
 
 	const locked =
 		simulation.error instanceof BaseError &&
@@ -516,8 +509,8 @@ function Payout(props: {
 					((held.error ?? simulation.error) as BaseError | null)?.shortMessage
 				}
 				onClick={() => {
-					void refetch()
-					void reread()
+					void held.refetch()
+					void simulation.refetch()
 				}}
 				className={action}
 			>

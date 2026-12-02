@@ -404,10 +404,21 @@ describe('payout', () => {
 		expect(button()).toContain('>Check again<')
 	})
 
-	it("checks again when the row's amount changes, or by hand once a check fails", () => {
+	it("checks again when the row's amount changes or a payout mines, or by hand once a check fails", () => {
+		const keys = () => [
+			simulate.mock.lastCall?.[0].scopeKey,
+			readContract.mock.lastCall?.[0].scopeKey,
+		]
+		const { amount } = data.fees[0]
 		render()
-		expect(simulate.mock.lastCall?.[0].scopeKey).toBe(data.fees[0].amount)
-		expect(readContract.mock.lastCall?.[0].scopeKey).toBe(data.fees[0].amount)
+		expect(keys()).toEqual([`${amount},`, `${amount},`])
+		wallet.mutations = [sent('success')]
+		wallet.receipt = {
+			data: { status: 'success', blockNumber: 7n, logs: [] },
+		}
+		render()
+		expect(keys()).toEqual([`${amount},7`, `${amount},7`])
+		wallet.mutations = []
 		wallet.status = 'connected'
 		wallet.held = { isError: true, error: new Error('rate limited') }
 		expect(button()).toContain('>Check again<')
