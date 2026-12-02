@@ -145,6 +145,7 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 									token={fee.token}
 									visible={visible}
 									amount={fee.amount}
+									reload={() => void query.refetch()}
 								/>
 							)
 							return {
@@ -429,6 +430,8 @@ function Payout(props: {
 	visible: boolean
 	/** What the list shows held. */
 	amount: string
+	/** Reads the list again. */
+	reload: () => void
 }): React.JSX.Element {
 	const { recipient, token, amount } = props
 	const chain = getTempoChain()
@@ -485,7 +488,7 @@ function Payout(props: {
 		) !== null
 	// Named with the token: every row has the same buttons.
 	const named = HexFormatter.truncate(token)
-	// The checks, run again by hand, without sending.
+	// The checks and the list, read again by hand, without sending: the list may still show an amount paid out since.
 	const again = (
 		<button
 			type="button"
@@ -495,6 +498,7 @@ function Payout(props: {
 				((held.error ?? simulation.error) as BaseError | null)?.shortMessage
 			}
 			onClick={() => {
+				props.reload()
 				void held.refetch()
 				if (connected && onChain) void simulation.refetch()
 			}}
