@@ -91,16 +91,16 @@ it('gives up after a minute, or when stopped', async () => {
 	await vi.advanceTimersByTimeAsync(10_000)
 	stop.abort()
 	await vi.runAllTimersAsync()
-	expect(fetchValidatorFees).toHaveBeenCalledTimes(6)
+	expect(fetchValidatorFees).toHaveBeenCalledTimes(3) // at 0, 2 and 6 s
 	fetchValidatorFees.mockClear()
 	const { done } = run()
 	await vi.runAllTimersAsync()
 	expect(await done).toBe(false) // the panel offers to read again
-	expect(fetchValidatorFees).toHaveBeenCalledTimes(30)
+	expect(fetchValidatorFees).toHaveBeenCalledTimes(5) // then at 14 and 30 s: each is a full lookup
 })
 
 it('starts no read after a minute, however long each one takes', async () => {
-	// An indexer that answers, slowly: each read takes 15 s, then 2 s pass before the next.
+	// An indexer that answers, slowly: each read takes 15 s, with 2, 4 and 8 s between them.
 	fetchValidatorFees.mockImplementation(
 		() => new Promise((resolve) => setTimeout(() => resolve(at(99)), 15_000)),
 	)
@@ -108,7 +108,7 @@ it('starts no read after a minute, however long each one takes', async () => {
 	const start = Date.now()
 	const took = done.then(() => Date.now() - start)
 	await vi.runAllTimersAsync()
-	expect(fetchValidatorFees).toHaveBeenCalledTimes(4) // at 0, 17, 34 and 51 s
+	expect(fetchValidatorFees).toHaveBeenCalledTimes(4) // at 0, 17, 36 and 59 s
 	// The last one, still out at the minute, is neither waited for nor shown.
 	expect(await took).toBe(60_000)
 	expect(setQueryData).toHaveBeenCalledTimes(3)

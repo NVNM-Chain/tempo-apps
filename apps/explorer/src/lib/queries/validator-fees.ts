@@ -20,8 +20,8 @@ export function validatorFeesQueryOptions(address: Address.Address) {
 }
 
 /**
- * Reloads `address`'s fees every 2 s until the panel shows `block`, for up to a minute: the indexer trails receipts.
- * Resolves to whether the panel shows it.
+ * Reloads `address`'s fees until the panel shows `block`, for up to a minute: the indexer trails receipts. Each read
+ * is a full lookup, so they come 2 s apart, then 4, 8 and so on. Resolves to whether the panel shows it.
  */
 export async function refetchValidatorFeesUntil(
 	queryClient: QueryClient,
@@ -41,13 +41,17 @@ export async function refetchValidatorFeesUntil(
 	const expired = new Promise<undefined>((resolve) =>
 		setTimeout(resolve, 60_000),
 	)
-	while (!reached() && !signal.aborted && Date.now() < deadline) {
+	for (
+		let wait = 2_000;
+		!reached() && !signal.aborted && Date.now() < deadline;
+		wait *= 2
+	) {
 		const fees = await Promise.race([queryFn().catch(() => undefined), expired])
 		if (signal.aborted) break
 		if (fees) queryClient.setQueryData(queryKey, fees)
 		if (!reached())
 			await Promise.race([
-				new Promise((resolve) => setTimeout(resolve, 2_000)),
+				new Promise((resolve) => setTimeout(resolve, wait)),
 				expired,
 			])
 	}
