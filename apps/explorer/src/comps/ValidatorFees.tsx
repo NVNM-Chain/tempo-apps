@@ -333,40 +333,45 @@ function PayoutStatus(props: {
 
 	return (
 		<>
-			{sent.map(({ hash, found, waiting, lost, paid, error, check }, i) => (
-				<React.Fragment key={hash}>
-					{i > 0 && ', '}
-					<Link
-						to="/tx/$hash"
-						params={{ hash: found?.transactionHash ?? hash }}
-						title={error?.message}
-						className="text-accent press-down"
-					>
-						{waiting
-							? 'Sending…'
-							: !found
-								? 'Could not confirm'
-								: found.status !== 'success'
-									? 'Reverted'
-									: paid
-										? 'Paid out'
-										: 'Not paid out'}
-					</Link>
-					{lost && (
-						<>
-							{' '}
-							<button
-								type="button"
-								aria-label={`Check again ${HexFormatter.truncate(token)}`}
-								onClick={check}
-								className={action}
-							>
-								Check again
-							</button>
-						</>
-					)}
-				</React.Fragment>
-			))}
+			{sent.map(({ hash, found, waiting, lost, paid, error, check }, i) => {
+				// By transaction, which tells several payouts of one token apart.
+				const id = HexFormatter.truncate(found?.transactionHash ?? hash)
+				return (
+					<React.Fragment key={hash}>
+						{i > 0 && ', '}
+						<Link
+							to="/tx/$hash"
+							params={{ hash: found?.transactionHash ?? hash }}
+							title={error?.message}
+							className="text-accent press-down"
+						>
+							{waiting
+								? 'Sending…'
+								: !found
+									? 'Could not confirm'
+									: found.status !== 'success'
+										? 'Reverted'
+										: paid
+											? 'Paid out'
+											: 'Not paid out'}
+							{sent.length > 1 && ` ${id}`}
+						</Link>
+						{lost && (
+							<>
+								{' '}
+								<button
+									type="button"
+									aria-label={`Check again ${id}`}
+									onClick={check}
+									className={action}
+								>
+									Check again
+								</button>
+							</>
+						)}
+					</React.Fragment>
+				)
+			})}
 		</>
 	)
 }

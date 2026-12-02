@@ -458,7 +458,7 @@ describe('payout', () => {
 		wallet.receipt = { error: new Error('Transaction not found') }
 		expect(render()).toMatch(
 			new RegExp(
-				`>Could not confirm</a> <button[^>]*aria-label="Check again ${HexFormatter.truncate(token)}"[^>]*>Check again</button>`,
+				`>Could not confirm</a> <button[^>]*aria-label="Check again ${HexFormatter.truncate(hash)}"[^>]*>Check again</button>`,
 			),
 		)
 	})
@@ -586,7 +586,7 @@ describe('payout', () => {
 		}
 		expect(render()).toMatch(
 			new RegExp(
-				`href="/tx/${hash}"[^>]*>Paid out</a>, <a href="/tx/${retry}"[^>]*>Not paid out</a>`,
+				`href="/tx/${hash}"[^>]*>Paid out ${HexFormatter.truncate(hash)}</a>, <a href="/tx/${retry}"[^>]*>Not paid out ${HexFormatter.truncate(retry)}</a>`,
 			),
 		)
 		// One whose wait gave up is asked about until it is confirmed, whatever a later one did.
