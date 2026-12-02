@@ -462,13 +462,16 @@ export const anchoringAbi = parseAbi([
 	'error UpgradeFailed()',
 ])
 
+/** NVNM's FeeManager error, missing from Viem's ABI: from N1 a fee recipient's payout is held. */
+const feeManagerNvnmAbi = parseAbi(['error FeesLocked()'])
+
 export const Abis = {
 	accountKeychain: ViemTempoAbis.accountKeychain,
 	anchoring: anchoringAbi,
 	card: cardEventsAbi,
 	earn: earnEventsAbi,
 	feeAmm: ViemTempoAbis.feeAmm,
-	feeManager: ViemTempoAbis.feeManager,
+	feeManager: [...ViemTempoAbis.feeManager, ...feeManagerNvnmAbi],
 	nonce: ViemTempoAbis.nonce,
 	propAmm: propAmmEventsAbi,
 	receivePolicyGuard: receivePolicyGuardAbi,
