@@ -19,6 +19,7 @@ interface EnvironmentVariables {
 	readonly DEVNET_TIDX_URL: string | undefined
 
 	readonly VITE_TEMPO_ENV: 'nvnm-canary' | 'nvnm-testnet' | 'nvnm-mainnet'
+	readonly VITE_SHOW_CANARY: string | undefined
 }
 
 interface ImportMetaEnv extends EnvironmentVariables {}
