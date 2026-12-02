@@ -394,10 +394,10 @@ describe('payout', () => {
 	it('pays out only what the chain holds now, which the list can trail', () => {
 		wallet.status = 'connected'
 		wallet.held = { data: 0n, isSuccess: true }
-		expect(render()).toContain(
-			'<span class="text-tertiary">Nothing held now</span>',
+		// With a way to ask again: fees are held again as blocks are made.
+		expect(render()).toMatch(
+			/<span class="text-tertiary">Nothing held now <button[^>]*>Check again<\/button><\/span>/,
 		)
-		expect(button()).toBeUndefined()
 		wallet.held = { data: 1n, isSuccess: true, isFetching: true }
 		expect(button()).toContain('disabled=""')
 		wallet.held = { data: 0n, isError: true } // a read that failed keeps the last amount, which says nothing

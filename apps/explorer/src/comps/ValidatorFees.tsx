@@ -483,40 +483,47 @@ function Payout(props: {
 				e instanceof ContractFunctionRevertedError &&
 				e.data?.errorName === 'FeesLocked',
 		) !== null
-	// In words, not a title: a linked row takes no hover, and a disabled button no focus. Why fees are locked is in
-	// the note under the grid.
-	const why =
-		held.isSuccess && held.data === 0n
-			? 'Nothing held now'
-			: !connected
-				? 'Connect a wallet'
-				: !onChain
-					? `Switch to ${chain.name}`
-					: locked
-						? 'Locked'
-						: undefined
-	if (why) return <span className="text-tertiary">{why}</span>
 	// Named with the token: every row has the same buttons.
 	const named = HexFormatter.truncate(token)
-	// A failed check runs again by hand, without sending.
-	if (held.isError || simulation.isError)
+	// The checks, run again by hand, without sending.
+	const again = (
+		<button
+			type="button"
+			aria-label={`Check again ${named}`}
+			disabled={held.isFetching || simulation.isFetching}
+			title={
+				((held.error ?? simulation.error) as BaseError | null)?.shortMessage
+			}
+			onClick={() => {
+				void held.refetch()
+				if (connected && onChain) void simulation.refetch()
+			}}
+			className={action}
+		>
+			Check again
+		</button>
+	)
+	// In words, not a title: a linked row takes no hover, and a disabled button no focus. Why fees are locked is in
+	// the note under the grid.
+	const empty = held.isSuccess && held.data === 0n
+	const why = empty
+		? 'Nothing held now'
+		: !connected
+			? 'Connect a wallet'
+			: !onChain
+				? `Switch to ${chain.name}`
+				: locked
+					? 'Locked'
+					: undefined
+	if (why)
 		return (
-			<button
-				type="button"
-				aria-label={`Check again ${named}`}
-				disabled={held.isFetching || simulation.isFetching}
-				title={
-					((held.error ?? simulation.error) as BaseError | null)?.shortMessage
-				}
-				onClick={() => {
-					void held.refetch()
-					void simulation.refetch()
-				}}
-				className={action}
-			>
-				Check again
-			</button>
+			<span className="text-tertiary">
+				{why}
+				{/* Fees are held again as blocks are made, which the list shows only once it is read again. */}
+				{empty && <> {again}</>}
+			</span>
 		)
+	if (held.isError || simulation.isError) return again
 
 	const pending = attempt?.status === 'pending'
 	const error = attempt?.error as BaseError | null | undefined
