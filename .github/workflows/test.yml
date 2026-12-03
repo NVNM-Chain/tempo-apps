@@ -8,7 +8,7 @@ on:
       - "apps/mcp-docs-indexer/**"
       - "apps/tempo-snapshots-viewer/**"
   push:
-    branches: [main]
+    branches: [nvnm]
     paths:
       - "pnpm-lock.yaml"
       - "apps/fee-payer/**"

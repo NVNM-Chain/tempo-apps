@@ -2,9 +2,9 @@ name: Bundle Size
 
 on:
   push:
-    branches: [main]
-    # No path filter on main - we need to generate baseline on every push
-    # so PRs always compare against the latest main, even if main has
+    branches: [nvnm]
+    # No path filter on nvnm - we need to generate baseline on every push
+    # so PRs always compare against the latest nvnm, even if nvnm has
     # commits that don't touch explorer (e.g., workflow changes, other apps)
   pull_request:
     types: [opened, reopened, synchronize]
@@ -55,11 +55,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/explorer/bundle-stats.json
-          # Prefer the PR base commit, then the newest main snapshot. The v2
-          # namespace excludes the old immutable main-latest cache.
-          key: bundle-stats-explorer-v2-main-${{ github.event.pull_request.base.sha }}
+          # Prefer the PR base commit, then the newest nvnm snapshot. The v3
+          # namespace excludes caches saved from upstream main.
+          key: bundle-stats-explorer-v3-nvnm-${{ github.event.pull_request.base.sha }}
           restore-keys: |
-            bundle-stats-explorer-v2-main-
+            bundle-stats-explorer-v3-nvnm-
 
       - name: Move baseline if exists
         if: github.event_name == 'pull_request' && steps.cache-restore.outputs.cache-matched-key != ''
@@ -72,20 +72,20 @@ jobs:
           ANALYZE_JSON: "true"
         run: pnpm build
 
-      - name: Parse bundle stats (main branch)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Parse bundle stats (nvnm branch)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/nvnm'
         working-directory: apps/explorer
         run: |
           node --experimental-strip-types scripts/bundle-diff.ts \
             --skip-build \
             --output bundle-stats.json
 
-      - name: Save bundle stats to cache (main branch)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Save bundle stats to cache (nvnm branch)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/nvnm'
         uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
         with:
           path: apps/explorer/bundle-stats.json
-          key: bundle-stats-explorer-v2-main-${{ github.sha }}
+          key: bundle-stats-explorer-v3-nvnm-${{ github.sha }}
 
       - name: Generate bundle report (PR)
         if: github.event_name == 'pull_request'
@@ -121,12 +121,12 @@ jobs:
       - name: Upload Sonda report artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sonda-bundle-report-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('main-{0}', github.sha) }}
+          name: sonda-bundle-report-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('nvnm-{0}', github.sha) }}
           path: apps/explorer/.sonda/
           retention-days: 90
 
-      - name: Deploy to GitHub Pages (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Deploy to GitHub Pages (nvnm only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/nvnm'
         uses: tempoxyz/gh-actions/vendor/peaceiris/actions-gh-pages@35019557465e3c38ee3468be171771fd73577584 # 2026-10-20T06-22-38Z-35019557
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
