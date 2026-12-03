@@ -39,9 +39,10 @@ export function Footer(): React.JSX.Element {
 					{__BUILD_COMMIT__ && (
 						<Footer.Link
 							to={`https://github.com/NVNM-Chain/tempo-apps/commit/${__BUILD_COMMIT__}`}
+							title={`Commit ${__BUILD_COMMIT__.slice(0, 7)}`}
 							external
 						>
-							{__BUILD_COMMIT__.slice(0, 7)}
+							Version
 						</Footer.Link>
 					)}
 				</ul>
@@ -106,13 +107,14 @@ export namespace Footer {
 	}
 
 	export function Link(props: Link.Props): React.JSX.Element {
-		const { to, params, children, external } = props
+		const { to, params, children, external, title } = props
 		return (
 			<li className="flex">
 				<RouterLink
 					to={to}
 					params={params}
 					className="press-down inline-flex min-h-11 sm:min-h-8 items-center hover:text-secondary transition-colors"
+					title={title}
 					target={external ? '_blank' : undefined}
 					rel={external ? 'noopener noreferrer' : undefined}
 				>
@@ -128,6 +130,7 @@ export namespace Footer {
 			params?: Record<string, string>
 			children: React.ReactNode
 			external?: boolean
+			title?: string
 		}
 	}
 }
