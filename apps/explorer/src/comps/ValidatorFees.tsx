@@ -1,6 +1,5 @@
 import {
 	type Mutation,
-	queryOptions,
 	skipToken,
 	useMutationState,
 	useQueries,
@@ -265,6 +264,17 @@ function payoutToken(
 		: undefined
 }
 
+/** The token of a cached wagmi write, lowercased, if it is a claim of its shares that a fees tab sent. */
+function claimToken(
+	mutation: Pick<Mutation, 'meta' | 'state'>,
+): Address.Address | undefined {
+	if (mutation.meta?.claim !== true) return undefined
+	const { args } = (mutation.state.variables ?? {}) as {
+		args?: readonly [Address.Address]
+	}
+	return args?.[0].toLowerCase() as Address.Address | undefined
+}
+
 /** The tokens of payouts to `recipient` a fees tab sent, lowercased: the mutation cache keeps them past their rows. */
 export function usePaidTokens(recipient: Address.Address): Address.Address[] {
 	const tokens = useMutationState({
@@ -290,36 +300,20 @@ function feesDistributed(
 }
 
 /**
- * A sent transaction's mined receipt, a replacement's if the wallet sped it up or cancelled it, reverted or not
- * (wagmi's waiter throws on a revert). One the pool dropped never mines: its wait gives up after a minute, and only
- * "Check again" looks it up after that.
+ * The latest attempt at a write that `of` gives `token` for, and each one a wallet sent, oldest first, with how it
+ * ended: `did` is whether it moved the fees that `moved` describes.
  */
-function receiptQuery(
-	client: ReturnType<typeof usePublicClient>,
-	chainId: number,
-	hash: Hex | undefined,
+function useSent(
+	of: (
+		mutation: Pick<Mutation, 'meta' | 'state'>,
+	) => Address.Address | undefined,
+	token: Address.Address,
+	moved: { validator?: Address.Address; token: Address.Address },
 ) {
-	return queryOptions({
-		queryKey: ['payoutReceipt', chainId, hash],
-		queryFn:
-			client && hash
-				? () => client.waitForTransactionReceipt({ hash, timeout: 60_000 })
-				: skipToken,
-		staleTime: Number.POSITIVE_INFINITY,
-		retry: false,
-		retryOnMount: false,
-		refetchOnWindowFocus: false,
-		refetchOnReconnect: false,
-	})
-}
-
-/** The latest attempt to pay `token` out to `recipient`, and each payout a wallet sent, oldest first, with how it ended. */
-function usePayouts(recipient: Address.Address, token: Address.Address) {
 	const attempts = useMutationState({
 		filters: {
 			mutationKey: ['writeContract'],
-			predicate: (mutation) =>
-				payoutToken(mutation, recipient) === token.toLowerCase(),
+			predicate: (mutation) => of(mutation) === token.toLowerCase(),
 		},
 		select: ({ state }) => state,
 	})
@@ -329,10 +323,22 @@ function usePayouts(recipient: Address.Address, token: Address.Address) {
 	)
 	const chainId = getTempoChain().id
 	const client = usePublicClient({ chainId })
-	// The row and the status line share these queries. Every payout stays watched, as the one sent after it need not
-	// be the one that pays.
+	// Each one's mined receipt, a replacement's if the wallet sped it up or cancelled it, reverted or not (wagmi's
+	// waiter throws on a revert). One the pool dropped never mines: its wait gives up after a minute, and only "Check
+	// again" looks it up after that. Every one stays watched, as the one sent after it need not be the one that moves
+	// the fees. Whatever shows one shares these queries.
 	const receipts = useQueries({
-		queries: hashes.map((hash) => receiptQuery(client, chainId, hash)),
+		queries: hashes.map((hash) => ({
+			queryKey: ['payoutReceipt', chainId, hash],
+			queryFn: client
+				? () => client.waitForTransactionReceipt({ hash, timeout: 60_000 })
+				: skipToken,
+			staleTime: Number.POSITIVE_INFINITY,
+			retry: false,
+			retryOnMount: false,
+			refetchOnWindowFocus: false,
+			refetchOnReconnect: false,
+		})),
 	})
 	const sent = receipts.map((receipt, i) => {
 		const found = receipt.data
@@ -342,9 +348,9 @@ function usePayouts(recipient: Address.Address, token: Address.Address) {
 			found,
 			waiting,
 			lost: !found && !waiting,
-			paid:
+			did:
 				found?.status === 'success' &&
-				feesDistributed(found.logs, { validator: recipient, token }).length > 0,
+				feesDistributed(found.logs, moved).length > 0,
 			error: receipt.error,
 			check: () => void receipt.refetch(),
 		}
@@ -366,6 +372,14 @@ function usePayouts(recipient: Address.Address, token: Address.Address) {
 	}
 }
 
+/** The payouts of `token` to `recipient`. */
+function usePayouts(recipient: Address.Address, token: Address.Address) {
+	return useSent((mutation) => payoutToken(mutation, recipient), token, {
+		validator: recipient,
+		token,
+	})
+}
+
 /** Each payout a wallet sent, and how it ended. */
 function PayoutStatus(props: {
 	recipient: Address.Address
@@ -379,74 +393,58 @@ function PayoutStatus(props: {
 		if (minedAt !== undefined) onMined(minedAt)
 	}, [minedAt, onMined])
 
-	return (
-		<>
-			{sent.map(({ hash, found, waiting, paid, error, check }, i) => (
-				<React.Fragment key={hash}>
-					{i > 0 && ', '}
-					<Outcome
-						hash={hash}
-						found={found}
-						waiting={waiting}
-						error={error}
-						check={check}
-						did={paid}
-						words={['Paid out', 'Not paid out']}
-						// By transaction, which tells several payouts of one token apart.
-						named={sent.length > 1}
-					/>
-				</React.Fragment>
-			))}
-		</>
-	)
+	return <Outcomes sent={sent} words={['Paid out', 'Not paid out']} />
 }
 
-/** A sent transaction's link, worded by how it ended, with a way to look it up again once its wait gave up. */
-function Outcome(props: {
-	hash: Hex
-	found: { status: string; transactionHash: Hex } | undefined
-	waiting: boolean
-	error: Error | null
-	check: () => void
-	/** Whether it moved what it was sent for, and the words for each case. */
-	did: boolean
+/**
+ * Each sent transaction's link, worded by how it ended, with a way to look it up again once its wait gave up. Named
+ * by its hash once there are several to tell apart.
+ */
+function Outcomes(props: {
+	sent: ReturnType<typeof useSent>['sent']
+	/** The words for one that moved what it was sent for, and for one that did not. */
 	words: readonly [did: string, didNot: string]
-	/** Whether to name it by its hash. */
-	named?: boolean
 }): React.JSX.Element {
-	const { found, waiting } = props
-	const hash = found?.transactionHash ?? props.hash
-	const id = HexFormatter.truncate(hash)
+	const { sent, words } = props
 	return (
 		<>
-			<Link
-				to="/tx/$hash"
-				params={{ hash }}
-				title={props.error?.message}
-				className="text-accent press-down"
-			>
-				{waiting
-					? 'Sending…'
-					: !found
-						? 'Could not confirm'
-						: found.status !== 'success'
-							? 'Reverted'
-							: props.words[props.did ? 0 : 1]}
-				{props.named && ` ${id}`}
-			</Link>
-			{!found && !waiting && (
-				<>
-					{' '}
-					<button
-						type="button"
-						aria-label={`Check again ${id}`}
-						onClick={props.check}
-						className={action}
-					>
-						Check again
-					</button>
-				</>
-			)}
+			{sent.map(({ hash, found, waiting, lost, did, error, check }, i) => {
+				const mined = found?.transactionHash ?? hash
+				const id = HexFormatter.truncate(mined)
+				return (
+					<React.Fragment key={hash}>
+						{i > 0 && ', '}
+						<Link
+							to="/tx/$hash"
+							params={{ hash: mined }}
+							title={error?.message}
+							className="text-accent press-down"
+						>
+							{waiting
+								? 'Sending…'
+								: !found
+									? 'Could not confirm'
+									: found.status !== 'success'
+										? 'Reverted'
+										: words[did ? 0 : 1]}
+							{sent.length > 1 && ` ${id}`}
+						</Link>
+						{lost && (
+							<>
+								{' '}
+								<button
+									type="button"
+									aria-label={`Check again ${id}`}
+									onClick={check}
+									className={action}
+								>
+									Check again
+								</button>
+							</>
+						)}
+					</React.Fragment>
+				)
+			})}
 		</>
 	)
 }
@@ -494,6 +492,19 @@ export async function payOut<request>(
 	} finally {
 		busy.current = false
 	}
+}
+
+/** A signal for a click's reads, aborted when its owner goes or one of `on` changes: the click then sends nothing. */
+function useStop(...on: unknown[]) {
+	const key = on.join()
+	const stop = React.useRef<AbortController>(null)
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new key ends the click before it
+	React.useEffect(() => {
+		const controller = new AbortController()
+		stop.current = controller
+		return () => controller.abort()
+	}, [key])
+	return stop
 }
 
 /** Whether a simulated payout failed because a fork holds the fees. */
@@ -557,14 +568,13 @@ function Payout(props: {
 		// Never collected: once its row goes, nothing observes the write, which the status line and the tab still read.
 		mutation: { meta: { payout: true }, gcTime: Number.POSITIVE_INFINITY },
 	})
-	// Aborted when the row goes, hides or changes recipient, token or wallet: a click still reading then sends nothing.
-	const stop = React.useRef<AbortController>(null)
-	// biome-ignore lint/correctness/useExhaustiveDependencies: each of these changing ends the click before it
-	React.useEffect(() => {
-		const controller = new AbortController()
-		stop.current = controller
-		return () => controller.abort()
-	}, [recipient, token, props.visible, connection.address, connection.chainId])
+	const stop = useStop(
+		recipient,
+		token,
+		props.visible,
+		connection.address,
+		connection.chainId,
+	)
 	const busy = React.useRef(false)
 
 	const locked = props.locked || isLocked(simulation.error)
@@ -689,7 +699,20 @@ function FeeShares(props: {
 }): React.JSX.Element {
 	const chainId = getTempoChain().id
 	const client = usePublicClient({ chainId })
-	const tokens = props.fees.map(({ token }) => token)
+	// A token with a claim sent keeps its line once it leaves the list.
+	const claimed = useMutationState({
+		filters: { mutationKey: ['writeContract'], status: 'success' },
+		select: claimToken,
+	})
+	const names = new Map(
+		props.fees.map(({ token, symbol }) => [
+			token.toLowerCase() as Address.Address,
+			symbol,
+		]),
+	)
+	for (const token of claimed)
+		if (token && !names.has(token)) names.set(token, null)
+	const tokens = [...names.keys()]
 	const shares = useQuery({
 		queryKey: ['feeShares', chainId, tokens],
 		queryFn: client ? () => readFeeShares(client, tokens) : skipToken,
@@ -697,7 +720,7 @@ function FeeShares(props: {
 	})
 	return (
 		<>
-			{props.fees.map(({ token, symbol }) => {
+			{[...names].map(([token, symbol]) => {
 				const amount = shares.data?.[token]
 				// No line, and none of its wallet hooks, where there is no claiming.
 				return (
@@ -708,6 +731,7 @@ function FeeShares(props: {
 							name={symbol ?? HexFormatter.truncate(token)}
 							amount={amount}
 							refetch={shares.refetch}
+							visible={props.visible}
 						/>
 					)
 				)
@@ -716,7 +740,7 @@ function FeeShares(props: {
 	)
 }
 
-/** One token's shares, with the claim a wallet sent for them from here. */
+/** One token's shares, with the claims a wallet sent for them. */
 function FeeShare(props: {
 	token: Address.Address
 	name: string
@@ -727,11 +751,18 @@ function FeeShare(props: {
 		isSuccess: boolean
 		data?: Record<Address.Address, bigint> | undefined
 	}>
+	/** Whether the panel shows. */
+	visible: boolean
 }): React.JSX.Element | null {
 	const { token, name, amount, refetch } = props
 	const chain = getTempoChain()
 	const connection = useConnection()
-	const client = usePublicClient({ chainId: chain.id })
+	const stop = useStop(
+		token,
+		props.visible,
+		connection.address,
+		connection.chainId,
+	)
 	// Run by a click alone, as a row's payout is.
 	const simulation = useSimulateContract({
 		chainId: chain.id,
@@ -741,31 +772,30 @@ function FeeShare(props: {
 		args: [token],
 		query: { enabled: false },
 	})
-	const write = useWriteContract()
-	const hash = write.data
-	const receipt = useQuery(receiptQuery(client, chain.id, hash))
-	const found = receipt.data
-	const waiting =
-		hash !== undefined && !found && (receipt.isPending || receipt.isFetching)
-	const lost = hash !== undefined && !found && !waiting
-	// Another claim may have mined first, and left this one nothing.
-	const claimed =
-		found?.status === 'success' &&
-		feesDistributed(found.logs, { token }).length > 0
+	const write = useWriteContract({
+		// Tagged and kept as a row's payout is: a claim outlives a later attempt, and this line.
+		mutation: { meta: { claim: true }, gcTime: Number.POSITIVE_INFINITY },
+	})
+	// Another claim may have mined first, and left one of these nothing.
+	const { attempt, sent, waiting, unconfirmed, minedAt } = useSent(
+		claimToken,
+		token,
+		{ token },
+	)
 	React.useEffect(() => {
 		// A mined claim empties the shares.
-		if (found) void refetch()
-	}, [found, refetch])
+		if (minedAt !== undefined) void refetch()
+	}, [minedAt, refetch])
 	const busy = React.useRef(false)
 
-	// Nothing to show with no shares held and no claim sent from here.
-	if (amount === 0n && !hash) return null
-	const error = (simulation.error ?? write.error) as BaseError | null
-	const label = write.isPending
-		? 'Confirm in wallet…'
-		: error
-			? 'Retry'
-			: 'Claim'
+	// Nothing to show with no shares held and no claim sent.
+	if (amount === 0n && sent.length === 0) return null
+	const pending = attempt?.status === 'pending'
+	const error = (simulation.error ?? attempt?.error) as
+		| BaseError
+		| null
+		| undefined
+	const label = pending ? 'Confirm in wallet…' : error ? 'Retry' : 'Claim'
 	return (
 		<p className="text-[13px] text-secondary">
 			Devshare and buyback shares of {name}:{' '}
@@ -778,7 +808,7 @@ function FeeShare(props: {
 						<button
 							type="button"
 							aria-label={`${label} ${name} shares`}
-							disabled={write.isPending || waiting || simulation.isFetching}
+							disabled={pending || waiting || simulation.isFetching}
 							title={
 								error?.shortMessage ?? 'Send these shares to their wallets'
 							}
@@ -795,8 +825,7 @@ function FeeShare(props: {
 									// A refusal stays in the write's state, which the button shows.
 									(request) =>
 										write.mutateAsync(request).catch(() => undefined),
-									// One whose wait gave up may still mine, and then the next sends nothing for its fee.
-									{ unconfirmed: lost, busy },
+									{ unconfirmed, signal: stop.current?.signal, busy },
 								)
 							}
 							className={action}
@@ -806,18 +835,10 @@ function FeeShare(props: {
 					</>
 				)}
 			<span role="status">
-				{hash && (
+				{sent.length > 0 && (
 					<>
 						{' '}
-						<Outcome
-							hash={hash}
-							found={found}
-							waiting={waiting}
-							error={receipt.error}
-							check={() => void receipt.refetch()}
-							did={claimed}
-							words={['Claimed', 'Nothing claimed']}
-						/>
+						<Outcomes sent={sent} words={['Claimed', 'Nothing claimed']} />
 					</>
 				)}
 			</span>

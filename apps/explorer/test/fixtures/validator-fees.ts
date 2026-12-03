@@ -36,31 +36,21 @@ const mocks = vi.hoisted(() => ({
 		probe: undefined as Result | undefined,
 		// Mutations in the cache, as `useMutationState` filters them.
 		mutations: [] as { meta?: object; state: Record<string, unknown> }[],
-		// Every payout's receipt, or one by hash; `wait` takes each receipt query's options.
+		// Every sent transaction's receipt, or one by hash; `wait` takes each receipt query's options.
 		receipt: {} as Result,
 		receipts: {} as Record<string, Result>,
 		wait: vi.fn(),
-		// What each token's claim would send, where the chain has claiming.
+		// What each token's claim would send, where the chain has claiming, and a claim's simulation.
 		shares: {} as Result,
-		// A claim of fee shares: its write, its simulation and its receipt.
-		claim: {
-			write: {} as Result,
-			simulation: {} as Result,
-			receipt: {} as Result,
-		},
+		claimSimulation: {} as Result,
 	},
 }))
 export const { query, section, simulate, readContract, writeContract, wallet } =
 	mocks
 vi.mock('@tanstack/react-query', () => ({
 	skipToken: Symbol('skipToken'),
-	queryOptions: (options: unknown) => options,
 	useQuery: (options: { queryKey?: unknown[] }) =>
-		options.queryKey?.[0] === 'feeShares'
-			? wallet.shares
-			: options.queryKey?.[0] === 'payoutReceipt'
-				? wallet.claim.receipt
-				: query(options),
+		options.queryKey?.[0] === 'feeShares' ? wallet.shares : query(options),
 	useQueries: ({ queries }: { queries: { queryKey: unknown[] }[] }) =>
 		queries.map((options) => {
 			wallet.wait(options)
@@ -82,14 +72,12 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('wagmi', () => ({
 	useConnection: () => ({ status: wallet.status, chainId: wallet.chainId }),
 	useSimulateContract: (call: { scopeKey?: string; functionName?: string }) => {
-		if (call.functionName === 'claimFeeShares') return wallet.claim.simulation
+		if (call.functionName === 'claimFeeShares') return wallet.claimSimulation
 		simulate(call)
 		// Only a row's simulation has a scope key.
 		return (call.scopeKey === undefined && wallet.probe) || wallet.simulation
 	},
 	useWriteContract: (options: unknown) => {
-		// Only a payout's write is tagged.
-		if (!options) return wallet.claim.write
 		writeContract(options)
 		return { mutateAsync: vi.fn() }
 	},
@@ -164,17 +152,29 @@ export const list = (fees: object[] | null = [fee], isError = false) => {
 export const connect = (chainId = 4217) => {
 	Object.assign(wallet, { status: 'connected', chainId })
 }
-/** A write for `to`'s fees that a fees tab sent, as the mutation cache holds it. */
+/** A write that a fees tab sent, as the mutation cache holds it: a payout of `to`'s fees unless given other `args`. */
 export const sent = (
 	status: string,
-	{ to = token, from = address, data = hash, meta = { payout: true } } = {},
+	{
+		to = token,
+		from = address,
+		data = hash,
+		meta = { payout: true },
+		args,
+	}: {
+		to?: string
+		from?: string
+		data?: string
+		meta?: object
+		args?: string[]
+	} = {},
 ) => ({
-	meta: meta as object,
+	meta,
 	state: {
 		status,
 		data,
 		error: status === 'error' ? new Error('User rejected') : null,
-		variables: { args: [from, to] },
+		variables: { args: args ?? [from, to] },
 	},
 })
 /** A `FeesDistributed` log of `to`'s fees to the recipient, from the FeeManager or `from`. */
@@ -233,7 +233,7 @@ beforeEach(() => {
 		receipt: { isPending: true },
 		receipts: {},
 		shares: {},
-		claim: { write: {}, simulation: {}, receipt: { isPending: true } },
+		claimSimulation: {},
 	})
 })
 

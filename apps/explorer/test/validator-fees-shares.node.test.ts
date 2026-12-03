@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { HexFormatter } from '#lib/formatting'
 import {
 	address,
 	again,
@@ -9,12 +10,15 @@ import {
 	mined,
 	other,
 	distributed,
+	list,
 	readFeeShares,
 	render,
 	type Result,
+	sent,
 	shows,
 	token,
 	wallet,
+	writeContract,
 } from './fixtures/validator-fees'
 
 describe('fee shares', () => {
@@ -78,19 +82,28 @@ describe('fee shares', () => {
 	})
 
 	describe('a claim', () => {
+		/** A claim of the token's shares that a fees tab sent, as the mutation cache holds it. */
+		const claim = (status: string, data = hash) =>
+			sent(status, { data, meta: { claim: true }, args: [token] })
 		/** Has the wallet have sent a claim, with `receipt` for it. */
 		const send = (receipt: Result = { isPending: true }) => {
-			wallet.claim = { ...wallet.claim, write: { data: hash }, receipt }
+			wallet.mutations = [claim('success')]
+			wallet.receipt = receipt
 		}
 		beforeEach(() => {
 			connect()
 			hold(5n)
 		})
 
-		it('waits on an open wallet, and says "Retry" once refused', () => {
-			wallet.claim.write = { isPending: true }
+		it('is tagged and kept like a payout, and waits on an open wallet or says "Retry" once refused', () => {
+			line()
+			expect(writeContract.mock.lastCall?.[0].mutation).toEqual({
+				meta: { claim: true },
+				gcTime: Number.POSITIVE_INFINITY,
+			})
+			wallet.mutations = [claim('pending')]
 			shows('disabled=""[^>]*>Confirm in wallet…<', line())
-			wallet.claim.write = { error: new Error('User rejected') }
+			wallet.mutations = [claim('error')]
 			expect(line()).toContain('>Retry<')
 		})
 
@@ -116,6 +129,34 @@ describe('fee shares', () => {
 			shows(`>Could not confirm</a> ${again(hash)}</span>`, line())
 			shows('<button[^>]*>Claim</button>', line())
 			expect(line()).not.toContain('disabled=""')
+		})
+
+		it('keeps its link and lookup through a later attempt, and beside a later claim', () => {
+			wallet.receipt = lost
+			for (const later of ['pending', 'error']) {
+				wallet.mutations = [claim('success'), claim(later)]
+				shows(`>Could not confirm</a> ${again(hash)}</span>`, line())
+			}
+			const second = `0x${'cd'.repeat(32)}` as const
+			wallet.mutations = [claim('success'), claim('success', second)]
+			wallet.receipts = { [second]: mined([distributed()], 'success', second) }
+			shows(
+				`${link(`Could not confirm ${HexFormatter.truncate(hash)}`)} ${again(hash)}, <a ${link(`Claimed ${HexFormatter.truncate(second)}`, second)}`,
+				line(),
+			)
+		})
+
+		it('keeps its line once the token leaves the list', () => {
+			list([])
+			hold(0n)
+			send(mined([distributed()]))
+			shows(
+				`shares of ${HexFormatter.truncate(token)}: 0.*${link('Claimed')}`,
+				line(),
+			)
+			// The contract writer's claim of them is not followed here.
+			wallet.mutations = [sent('success', { meta: {}, args: [token] })]
+			expect(line()).toBeUndefined()
 		})
 	})
 })
