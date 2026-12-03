@@ -189,6 +189,13 @@ describe('the lock', () => {
 		expect(html).toContain('Fees marked Locked')
 	})
 
+	it('offers no payout while the panel has yet to hear', () => {
+		wallet.probe = { isLoading: true }
+		const html = render()
+		shows('<span class="text-tertiary">Checking…</span>', html)
+		expect(html).not.toContain('<button')
+	})
+
 	it('holds asking again until the simulation it reran comes back', () => {
 		wallet.simulation = { error, isError: true, isFetching: true }
 		expectButton('Check again', false)

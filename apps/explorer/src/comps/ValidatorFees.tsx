@@ -168,6 +168,7 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 									visible={visible}
 									amount={fee.amount}
 									locked={locked}
+									checking={probe.isLoading}
 									reload={() => {
 										void query.refetch()
 										if (asks) void probe.refetch()
@@ -541,6 +542,8 @@ function Payout(props: {
 	amount: string
 	/** Whether the panel found payouts locked. */
 	locked: boolean
+	/** Whether the panel's lock check is still out: no payout is offered meanwhile. */
+	checking: boolean
 	/** Reads the list and the panel's lock check again. */
 	reload: () => void
 }): React.JSX.Element {
@@ -621,7 +624,9 @@ function Payout(props: {
 				? `Switch to ${chain.name}`
 				: locked
 					? 'Locked'
-					: undefined
+					: props.checking
+						? 'Checking…'
+						: undefined
 	if (why)
 		return (
 			<span className="text-tertiary">

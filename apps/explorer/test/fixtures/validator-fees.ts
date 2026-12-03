@@ -18,6 +18,7 @@ export type Result = {
 	isSuccess?: boolean
 	isPending?: boolean
 	isFetching?: boolean
+	isLoading?: boolean
 }
 
 const mocks = vi.hoisted(() => ({
