@@ -49,8 +49,11 @@ export const { query, section, simulate, readContract, writeContract, wallet } =
 	mocks
 vi.mock('@tanstack/react-query', () => ({
 	skipToken: Symbol('skipToken'),
-	useQuery: (options: { queryKey?: unknown[] }) =>
-		options.queryKey?.[0] === 'feeShares' ? wallet.shares : query(options),
+	// `query` takes every query's options, and answers for the fee list.
+	useQuery: (options: { queryKey?: unknown[] }) => {
+		const listed = query(options)
+		return options.queryKey?.[0] === 'feeShares' ? wallet.shares : listed
+	},
 	useQueries: ({ queries }: { queries: { queryKey: unknown[] }[] }) =>
 		queries.map((options) => {
 			wallet.wait(options)

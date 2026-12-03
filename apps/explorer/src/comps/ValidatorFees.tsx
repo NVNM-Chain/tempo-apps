@@ -723,14 +723,17 @@ function FeeShares(props: {
 			symbol,
 		]),
 	)
-	// A token with a claim sent keeps its line once it leaves the list.
-	for (const token of claimed)
+	// Shares are no recipient's own, so beyond this one's tokens: the protocol's default fee token, where most fees
+	// are collected, and any with a claim sent, which keeps its line once it leaves the list.
+	for (const token of [Addresses.pathUsd, ...claimed] as const)
 		if (token && !names.has(token)) names.set(token, null)
 	const tokens = [...names.keys()]
 	const shares = useQuery({
 		queryKey: ['feeShares', chainId, tokens],
 		queryFn: client ? () => readFeeShares(client, tokens) : skipToken,
-		enabled: props.visible && tokens.length > 0,
+		enabled: props.visible,
+		// Every fee adds to them, and nothing else reads them again while the tab stays open.
+		refetchInterval: 30_000,
 	})
 	return (
 		<>

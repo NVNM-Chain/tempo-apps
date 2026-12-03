@@ -9,7 +9,9 @@ import {
 	lost,
 	mined,
 	other,
+	query,
 	distributed,
+	fee,
 	list,
 	readFeeShares,
 	render,
@@ -82,10 +84,32 @@ describe('fee shares', () => {
 		expect(line()).not.toContain('<button')
 	})
 
+	it('reads them again every half minute while the panel shows', () => {
+		for (const active of [true, false]) {
+			query.mockClear()
+			render(active)
+			expect(query).toHaveBeenCalledWith(
+				expect.objectContaining({
+					queryKey: ['feeShares', 4217, [token]],
+					enabled: active,
+					refetchInterval: 30_000,
+				}),
+			)
+		}
+	})
+
+	it("offers the default fee token's shares whatever the recipient holds", () => {
+		list([{ ...fee, token: other, symbol: 'betaUSD' }])
+		wallet.shares = { data: { [token]: 5n, [other]: 0n } }
+		expect(line()).toContain(
+			`shares of ${HexFormatter.truncate(token)}: 0.000005`,
+		)
+	})
+
 	describe('a claim', () => {
-		/** A claim of the token's shares that the recipient's fees tab sent, as the mutation cache holds it. */
-		const claim = (status: string, data = hash) =>
-			sent(status, { data, meta: { claim: address }, args: [token] })
+		/** A claim of a token's shares that the recipient's fees tab sent, as the mutation cache holds it. */
+		const claim = (status: string, data = hash, of = token) =>
+			sent(status, { data, meta: { claim: address }, args: [of] })
 		/** Has the wallet have sent a claim, with `receipt` for it. */
 		const send = (receipt: Result = { isPending: true }) => {
 			wallet.mutations = [claim('success')]
@@ -162,14 +186,15 @@ describe('fee shares', () => {
 
 		it('keeps its line once the token leaves the list', () => {
 			list([])
-			hold(0n)
-			send(mined([distributed()]))
+			wallet.shares = { data: { [other]: 0n } }
+			wallet.receipt = mined([distributed(other)])
+			wallet.mutations = [claim('success', hash, other)]
 			shows(
-				`shares of ${HexFormatter.truncate(token)}: 0.*${link('Claimed')}`,
+				`shares of ${HexFormatter.truncate(other)}: 0.*${link('Claimed')}`,
 				line(),
 			)
 			// The contract writer's claim of them is not followed here.
-			wallet.mutations = [sent('success', { meta: {}, args: [token] })]
+			wallet.mutations = [sent('success', { meta: {}, args: [other] })]
 			expect(line()).toBeUndefined()
 		})
 
