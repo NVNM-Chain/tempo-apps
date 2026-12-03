@@ -238,4 +238,5 @@ beforeEach(() => {
 })
 
 // Not `export … from`, which loads the component before the mocks.
-export const { payOut, readFeeShares } = component
+// The hook is renamed, as a test calls it in a loop: its insides are mocks.
+export const { payOut, readFeeShares, useSentFromTab: sentFromTab } = component

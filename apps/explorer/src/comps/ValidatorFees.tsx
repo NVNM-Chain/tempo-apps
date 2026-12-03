@@ -234,7 +234,7 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 						<PayoutStatus recipient={address} token={token} onMined={onMined} />
 					</p>
 				))}
-				<FeeShares fees={fees} visible={visible} />
+				<FeeShares recipient={address} fees={fees} visible={visible} />
 				{/* A row of its own: beside the note, it shrinks to nothing and draws over the text. */}
 				<div className="flex">
 					<ConnectWallet />
@@ -268,15 +268,27 @@ function payoutToken(
 function claimToken(
 	mutation: Pick<Mutation, 'meta' | 'state'>,
 ): Address.Address | undefined {
-	if (mutation.meta?.claim !== true) return undefined
+	if (!mutation.meta?.claim) return undefined
 	const { args } = (mutation.state.variables ?? {}) as {
 		args?: readonly [Address.Address]
 	}
 	return args?.[0].toLowerCase() as Address.Address | undefined
 }
 
+/** Whether `recipient`'s fees tab sent a payout or a claim. */
+export function useSentFromTab(recipient: Address.Address): boolean {
+	const sent = useMutationState({
+		filters: { mutationKey: ['writeContract'], status: 'success' },
+		select: (mutation) =>
+			payoutToken(mutation, recipient) !== undefined ||
+			(claimToken(mutation) !== undefined &&
+				isAddressEqual(mutation.meta?.claim as Address.Address, recipient)),
+	})
+	return sent.includes(true)
+}
+
 /** The tokens of payouts to `recipient` a fees tab sent, lowercased: the mutation cache keeps them past their rows. */
-export function usePaidTokens(recipient: Address.Address): Address.Address[] {
+function usePaidTokens(recipient: Address.Address): Address.Address[] {
 	const tokens = useMutationState({
 		filters: { mutationKey: ['writeContract'], status: 'success' },
 		select: (mutation) => payoutToken(mutation, recipient),
@@ -694,12 +706,13 @@ export async function readFeeShares(
 
 /** The devshare and buyback shares that N1 splits off every fee, by token: anyone may send them to their wallets. */
 function FeeShares(props: {
+	/** Whose fees tab this is. */
+	recipient: Address.Address
 	fees: readonly { token: Address.Address; symbol: string | null }[]
 	visible: boolean
 }): React.JSX.Element {
 	const chainId = getTempoChain().id
 	const client = usePublicClient({ chainId })
-	// A token with a claim sent keeps its line once it leaves the list.
 	const claimed = useMutationState({
 		filters: { mutationKey: ['writeContract'], status: 'success' },
 		select: claimToken,
@@ -710,6 +723,7 @@ function FeeShares(props: {
 			symbol,
 		]),
 	)
+	// A token with a claim sent keeps its line once it leaves the list.
 	for (const token of claimed)
 		if (token && !names.has(token)) names.set(token, null)
 	const tokens = [...names.keys()]
@@ -722,11 +736,12 @@ function FeeShares(props: {
 		<>
 			{[...names].map(([token, symbol]) => {
 				const amount = shares.data?.[token]
-				// No line, and none of its wallet hooks, where there is no claiming.
+				// No line, and none of its wallet hooks, where there is no claiming, unless a claim was sent: its outcome stays.
 				return (
-					amount !== undefined && (
+					(amount !== undefined || claimed.includes(token)) && (
 						<FeeShare
 							key={token}
+							recipient={props.recipient}
 							token={token}
 							name={symbol ?? HexFormatter.truncate(token)}
 							amount={amount}
@@ -742,10 +757,11 @@ function FeeShares(props: {
 
 /** One token's shares, with the claims a wallet sent for them. */
 function FeeShare(props: {
+	recipient: Address.Address
 	token: Address.Address
 	name: string
-	/** What a claim would send now. */
-	amount: bigint
+	/** What a claim would send now, unless that could not be read. */
+	amount: bigint | undefined
 	/** Reads every token's amount again. */
 	refetch: () => Promise<{
 		isSuccess: boolean
@@ -773,8 +789,12 @@ function FeeShare(props: {
 		query: { enabled: false },
 	})
 	const write = useWriteContract({
-		// Tagged and kept as a row's payout is: a claim outlives a later attempt, and this line.
-		mutation: { meta: { claim: true }, gcTime: Number.POSITIVE_INFINITY },
+		// Kept as a row's payout is: a claim outlives a later attempt, and this line. Tagged with its tab, as it names
+		// no recipient.
+		mutation: {
+			meta: { claim: props.recipient },
+			gcTime: Number.POSITIVE_INFINITY,
+		},
 	})
 	// Another claim may have mined first, and left one of these nothing.
 	const { attempt, sent, waiting, unconfirmed, minedAt } = useSent(
@@ -789,7 +809,7 @@ function FeeShare(props: {
 	const busy = React.useRef(false)
 
 	// Nothing to show with no shares held and no claim sent.
-	if (amount === 0n && sent.length === 0) return null
+	if (!amount && sent.length === 0) return null
 	const pending = attempt?.status === 'pending'
 	const error = (simulation.error ?? attempt?.error) as
 		| BaseError
@@ -799,8 +819,10 @@ function FeeShare(props: {
 	return (
 		<p className="text-[13px] text-secondary">
 			Devshare and buyback shares of {name}:{' '}
-			{PriceFormatter.formatAmountFull(formatUnits(amount, 6))}
-			{amount > 0n &&
+			{amount === undefined
+				? 'unknown'
+				: PriceFormatter.formatAmountFull(formatUnits(amount, 6))}
+			{!!amount &&
 				connection.status === 'connected' &&
 				connection.chainId === chain.id && (
 					<>

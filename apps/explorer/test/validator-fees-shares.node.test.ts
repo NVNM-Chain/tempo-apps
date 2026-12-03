@@ -15,6 +15,7 @@ import {
 	render,
 	type Result,
 	sent,
+	sentFromTab,
 	shows,
 	token,
 	wallet,
@@ -82,9 +83,9 @@ describe('fee shares', () => {
 	})
 
 	describe('a claim', () => {
-		/** A claim of the token's shares that a fees tab sent, as the mutation cache holds it. */
+		/** A claim of the token's shares that the recipient's fees tab sent, as the mutation cache holds it. */
 		const claim = (status: string, data = hash) =>
-			sent(status, { data, meta: { claim: true }, args: [token] })
+			sent(status, { data, meta: { claim: address }, args: [token] })
 		/** Has the wallet have sent a claim, with `receipt` for it. */
 		const send = (receipt: Result = { isPending: true }) => {
 			wallet.mutations = [claim('success')]
@@ -95,10 +96,10 @@ describe('fee shares', () => {
 			hold(5n)
 		})
 
-		it('is tagged and kept like a payout, and waits on an open wallet or says "Retry" once refused', () => {
+		it('is tagged with its tab and kept like a payout, and waits on an open wallet or says "Retry" once refused', () => {
 			line()
 			expect(writeContract.mock.lastCall?.[0].mutation).toEqual({
-				meta: { claim: true },
+				meta: { claim: address },
 				gcTime: Number.POSITIVE_INFINITY,
 			})
 			wallet.mutations = [claim('pending')]
@@ -131,6 +132,19 @@ describe('fee shares', () => {
 			expect(line()).not.toContain('disabled=""')
 		})
 
+		it('keeps its link and lookup, with nothing to claim, while the shares cannot be read', () => {
+			// Not read yet or the read failed, then a simulation that left the token out.
+			for (const unread of [{}, { data: {} }]) {
+				wallet.shares = unread
+				send(lost)
+				shows(
+					`shares of pathUSD: unknown<span role="status"> .*>Could not confirm</a> ${again(hash)}</span>`,
+					line(),
+				)
+				expect(line()).not.toContain('>Claim<')
+			}
+		})
+
 		it('keeps its link and lookup through a later attempt, and beside a later claim', () => {
 			wallet.receipt = lost
 			for (const later of ['pending', 'error']) {
@@ -157,6 +171,16 @@ describe('fee shares', () => {
 			// The contract writer's claim of them is not followed here.
 			wallet.mutations = [sent('success', { meta: {}, args: [token] })]
 			expect(line()).toBeUndefined()
+		})
+
+		it("keeps the tab it was sent from once sent, as a payout keeps its recipient's", () => {
+			wallet.mutations = [claim('pending'), sent('error')]
+			expect(sentFromTab(address)).toBe(false)
+			for (const kept of [claim('success'), sent('success')]) {
+				wallet.mutations = [kept]
+				expect(sentFromTab(address)).toBe(true)
+				expect(sentFromTab(other)).toBe(false) // another address's tab
+			}
 		})
 	})
 })
