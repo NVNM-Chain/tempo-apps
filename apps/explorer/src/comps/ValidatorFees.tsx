@@ -818,55 +818,57 @@ function FeeShare(props: {
 		| BaseError
 		| null
 		| undefined
-	const label = pending ? 'Confirm in wallet…' : error ? 'Retry' : 'Claim'
+	const verb = pending ? 'Confirm in wallet…' : error ? 'Retry' : 'Pay out'
 	return (
-		<p className="text-[13px] text-secondary">
-			Devshare and buyback shares of {name}:{' '}
-			{amount === undefined
-				? 'unknown'
-				: PriceFormatter.formatAmountFull(formatUnits(amount, 6))}
-			{!!amount &&
-				connection.status === 'connected' &&
-				connection.chainId === chain.id && (
-					<>
-						{' '}
-						<button
-							type="button"
-							aria-label={`${label} ${name} shares`}
-							disabled={pending || waiting || simulation.isFetching}
-							title={
-								error?.shortMessage ?? 'Send these shares to their wallets'
-							}
-							onClick={() =>
-								void payOut(
-									{
-										refetch: () =>
-											refetch().then(({ isSuccess, data }) => ({
-												isSuccess,
-												data: data?.[token],
-											})),
-									},
-									simulation,
-									// A refusal stays in the write's state, which the button shows.
-									(request) =>
-										write.mutateAsync(request).catch(() => undefined),
-									{ unconfirmed, signal: stop.current?.signal, busy },
-								)
-							}
-							className={action}
-						>
-							{label}
-						</button>
-					</>
-				)}
-			<span role="status">
-				{sent.length > 0 && (
-					<>
-						{' '}
-						<Outcomes sent={sent} words={['Claimed', 'Nothing claimed']} />
-					</>
-				)}
-			</span>
-		</p>
+		<>
+			<p className="text-[13px] text-secondary">
+				Shares of {name} held for the devshare and buyback wallets:{' '}
+				{amount === undefined
+					? 'unknown'
+					: PriceFormatter.formatAmountFull(formatUnits(amount, 6))}
+				{!!amount &&
+					connection.status === 'connected' &&
+					connection.chainId === chain.id && (
+						<>
+							{' '}
+							<button
+								type="button"
+								aria-label={`${verb} ${name} shares`}
+								disabled={pending || waiting || simulation.isFetching}
+								title={
+									error?.shortMessage ?? 'Pay these shares out to their wallets'
+								}
+								onClick={() =>
+									void payOut(
+										{
+											refetch: () =>
+												refetch().then(({ isSuccess, data }) => ({
+													isSuccess,
+													data: data?.[token],
+												})),
+										},
+										simulation,
+										// A refusal stays in the write's state, which the button shows.
+										(request) =>
+											write.mutateAsync(request).catch(() => undefined),
+										{ unconfirmed, signal: stop.current?.signal, busy },
+									)
+								}
+								className={action}
+							>
+								{/* A row's word, named apart from its button: both can show. */}
+								{verb === 'Pay out' ? 'Pay out shares' : verb}
+							</button>
+						</>
+					)}
+			</p>
+			{/* On their own line, as a row's payouts are: beside the button, the links read as part of it. */}
+			{sent.length > 0 && (
+				<p role="status" className="text-[13px] text-secondary">
+					Payout of {name} shares:{' '}
+					<Outcomes sent={sent} words={['Paid out', 'Nothing paid out']} />
+				</p>
+			)}
+		</>
 	)
 }

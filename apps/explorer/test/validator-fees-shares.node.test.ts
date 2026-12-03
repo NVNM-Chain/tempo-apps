@@ -25,9 +25,11 @@ import {
 } from './fixtures/validator-fees'
 
 describe('fee shares', () => {
-	/** The line for the listed token's shares, if there is one. */
+	/** The line for the listed token's shares, if there is one, with the line of its payouts. */
 	const line = () =>
-		render().match(/<p[^>]*>Devshare and buyback shares of .*?<\/p>/)?.[0]
+		render().match(
+			/<p[^>]*>Shares of .*?<\/p>(<p role="status"[^>]*>Payout of .*?<\/p>)?/,
+		)?.[0]
 	/** Has a claim of the token's shares send `amount` now. */
 	const hold = (amount: bigint) => {
 		wallet.shares = { data: { [token]: amount } }
@@ -74,11 +76,14 @@ describe('fee shares', () => {
 	it("offers a token's shares to a wallet on the explorer's network", () => {
 		hold(6996585634n)
 		expect(line()).toContain(
-			'Devshare and buyback shares of pathUSD: 6,996.585634',
+			'Shares of pathUSD held for the devshare and buyback wallets: 6,996.585634',
 		)
 		expect(line()).not.toContain('<button')
 		connect()
-		shows('<button[^>]*aria-label="Claim pathUSD shares"[^>]*>Claim<', line())
+		shows(
+			'<button[^>]*aria-label="Pay out pathUSD shares"[^>]*>Pay out shares<',
+			line(),
+		)
 		expect(line()).not.toContain('disabled=""')
 		connect(1)
 		expect(line()).not.toContain('<button')
@@ -102,7 +107,7 @@ describe('fee shares', () => {
 		list([{ ...fee, token: other, symbol: 'betaUSD' }])
 		wallet.shares = { data: { [token]: 5n, [other]: 0n } }
 		expect(line()).toContain(
-			`shares of ${HexFormatter.truncate(token)}: 0.000005`,
+			`Shares of ${HexFormatter.truncate(token)} held for the devshare and buyback wallets: 0.000005`,
 		)
 	})
 
@@ -139,20 +144,23 @@ describe('fee shares', () => {
 		})
 
 		it.each([
-			['Claimed', mined([distributed()])],
-			['Nothing claimed', mined([distributed(token, address)])], // another claim mined first
+			['Paid out', mined([distributed()])],
+			['Nothing paid out', mined([distributed(token, address)])], // another claim mined first
 			['Reverted', mined([], 'reverted')],
 		])('reads "%s" by what its receipt shows, on a line that outlives the shares', (text, receipt) => {
 			hold(0n)
 			send(receipt)
-			shows(`<span role="status">.*${link(text)}`, line())
+			shows(
+				`<p role="status"[^>]*>Payout of pathUSD shares: <a ${link(text)}`,
+				line(),
+			)
 			expect(line()).not.toContain('<button')
 		})
 
 		it('can be looked up again, and sent again, once its wait gave up', () => {
 			send(lost)
-			shows(`>Could not confirm</a> ${again(hash)}</span>`, line())
-			shows('<button[^>]*>Claim</button>', line())
+			shows(`>Could not confirm</a> ${again(hash)}</p>`, line())
+			shows('<button[^>]*>Pay out shares</button>', line())
 			expect(line()).not.toContain('disabled=""')
 		})
 
@@ -162,10 +170,10 @@ describe('fee shares', () => {
 				wallet.shares = unread
 				send(lost)
 				shows(
-					`shares of pathUSD: unknown<span role="status"> .*>Could not confirm</a> ${again(hash)}</span>`,
+					`wallets: unknown</p><p role="status".*>Could not confirm</a> ${again(hash)}</p>`,
 					line(),
 				)
-				expect(line()).not.toContain('>Claim<')
+				expect(line()).not.toContain('>Pay out shares<')
 			}
 		})
 
@@ -173,13 +181,13 @@ describe('fee shares', () => {
 			wallet.receipt = lost
 			for (const later of ['pending', 'error']) {
 				wallet.mutations = [claim('success'), claim(later)]
-				shows(`>Could not confirm</a> ${again(hash)}</span>`, line())
+				shows(`>Could not confirm</a> ${again(hash)}</p>`, line())
 			}
 			const second = `0x${'cd'.repeat(32)}` as const
 			wallet.mutations = [claim('success'), claim('success', second)]
 			wallet.receipts = { [second]: mined([distributed()], 'success', second) }
 			shows(
-				`${link(`Could not confirm ${HexFormatter.truncate(hash)}`)} ${again(hash)}, <a ${link(`Claimed ${HexFormatter.truncate(second)}`, second)}`,
+				`${link(`Could not confirm ${HexFormatter.truncate(hash)}`)} ${again(hash)}, <a ${link(`Paid out ${HexFormatter.truncate(second)}`, second)}`,
 				line(),
 			)
 		})
@@ -190,7 +198,7 @@ describe('fee shares', () => {
 			wallet.receipt = mined([distributed(other)])
 			wallet.mutations = [claim('success', hash, other)]
 			shows(
-				`shares of ${HexFormatter.truncate(other)}: 0.*${link('Claimed')}`,
+				`Shares of ${HexFormatter.truncate(other)} held for .*: 0<.*${link('Paid out')}`,
 				line(),
 			)
 			// The contract writer's claim of them is not followed here.
