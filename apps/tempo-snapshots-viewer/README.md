@@ -25,8 +25,29 @@ pnpm --filter tempo-snapshots-viewer dev  # Local development at http://localhos
 ## Deployment
 
 ```bash
-pnpm --filter tempo-snapshots-viewer deploy  # Deploys to download.nvnm.testnet.nvnmchain.io
+pnpm --filter tempo-snapshots-viewer deploy:testnet  # Worker nvnm-snapshots-viewer-testnet → download.nvnm.testnet.nvnmchain.io
+pnpm --filter tempo-snapshots-viewer deploy:mainnet  # Worker nvnm-snapshots-viewer-mainnet → download.nvnm.mainnet.nvnmchain.io
 ```
+
+### Mainnet via Cloudflare Workers Builds
+
+Mainnet deploys from the `nvnm` branch through Cloudflare Workers Builds and
+redeploys only when files under this app change. Set these on the
+`nvnm-snapshots-viewer-mainnet` Worker → Settings → Builds:
+
+| Setting | Value |
+|---|---|
+| Git repository / branch | `NVNM-Chain/tempo-apps` / `nvnm` |
+| Root directory | `/` (repository root) |
+| Build command | *(empty; the Worker has no build step)* |
+| Deploy command | `pnpm --filter tempo-snapshots-viewer deploy:mainnet` |
+| Non-production branch builds | Disabled |
+| Build watch paths: include | `apps/tempo-snapshots-viewer/*` |
+| Build watch paths: exclude | `apps/tempo-snapshots-viewer/README.md`, `apps/tempo-snapshots-viewer/test/*` |
+
+Dependency bumps in `pnpm-lock.yaml` or the `pnpm-workspace.yaml` catalog do
+not trigger a deploy. After changing `hono` or `wrangler` there, push an app
+change or select **Retry build** to redeploy.
 
 ## Project Structure
 
