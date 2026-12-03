@@ -14,6 +14,7 @@
 		"check:types": "tsgo --project tsconfig.json --noEmit",
 		"dev": "wrangler dev --env testnet",
 		"deploy:testnet": "wrangler deploy --env testnet",
+		"deploy:mainnet": "wrangler deploy --env mainnet",
 		"gen:types": "wrangler types --env-interface='CloudflareBindings'",
 		"postinstall": "pnpm gen:types",
 		"test": "vitest run"
