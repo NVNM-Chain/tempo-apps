@@ -21,9 +21,11 @@ describe('explorer network switcher hrefs', () => {
 	})
 
 	it.each([
-		['', ['nvnm-mainnet', 'nvnm-testnet']],
-		['true', ['nvnm-mainnet', 'nvnm-testnet', 'nvnm-canary']],
-	])('VITE_SHOW_CANARY=%j offers %j', async (flag, envs) => {
+		['nvnm-testnet', '', ['nvnm-mainnet', 'nvnm-testnet']],
+		['nvnm-testnet', 'true', ['nvnm-mainnet', 'nvnm-testnet', 'nvnm-canary']],
+		['nvnm-canary', '', ['nvnm-mainnet', 'nvnm-testnet', 'nvnm-canary']],
+	])('a %s build with VITE_SHOW_CANARY=%j offers %j', async (build, flag, envs) => {
+		vi.stubEnv('VITE_TEMPO_ENV', build)
 		vi.stubEnv('VITE_SHOW_CANARY', flag)
 		vi.resetModules()
 		const { EXPLORER_NETWORK_OPTIONS } = await import(

@@ -22,10 +22,12 @@ const EXPLORER_NETWORKS = [
 	},
 ] as const
 
-/** Networks offered in the header switcher. */
+/** Networks offered in the header switcher: Canary on its own build, and elsewhere only by `VITE_SHOW_CANARY`. */
 export const EXPLORER_NETWORK_OPTIONS = EXPLORER_NETWORKS.filter(
 	(option) =>
-		option.env !== 'nvnm-canary' || import.meta.env.VITE_SHOW_CANARY === 'true',
+		option.env !== 'nvnm-canary' ||
+		import.meta.env.VITE_TEMPO_ENV === 'nvnm-canary' ||
+		import.meta.env.VITE_SHOW_CANARY === 'true',
 )
 
 export function getActiveExplorerNetworkOption(tempoEnv: TempoEnv) {

@@ -59,8 +59,8 @@ network (for example `nvnm-testnet`), and configure:
 
 Connect the corresponding Worker (`explorer-nvnm-testnet` for testnet).
 Cloudflare applies the network at build time, so rebuild to change it. The
-header switcher lists Canary only when the build sets `VITE_SHOW_CANARY=true`.
-GitHub Actions no longer deploys the explorer.
+header switcher lists Canary on Canary's own build; other builds list it only
+with `VITE_SHOW_CANARY=true`. GitHub Actions no longer deploys the explorer.
 
 `TIDX_URL` is configured per Worker in `wrangler.json` as
 `https://indexer.<scan host minus "scan.">`: canary uses
