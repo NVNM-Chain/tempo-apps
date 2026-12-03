@@ -43,7 +43,7 @@ bindings and `request.cf.asn`.
 ```bash
 pnpm --filter explorer deploy:nvnm-canary    # scan.nvnm.canary.mantrachain.dev
 pnpm --filter explorer deploy:nvnm-testnet   # scan.nvnm.testnet.nvnmchain.io
-pnpm --filter explorer deploy:nvnm-mainnet   # scan.nvnm.mainnet.nvnmchain.io
+pnpm --filter explorer deploy:nvnm-mainnet   # nvnmscan.io
 ```
 
 Each command builds the selected network before deploying it. You can also use
@@ -68,6 +68,7 @@ with `VITE_SHOW_CANARY=true`. GitHub Actions no longer deploys the explorer.
 `https://indexer.nvnm.testnet.nvnmchain.io`, mainnet
 `https://indexer.nvnm.mainnet.nvnmchain.io`. `test/env-sync.node.test.ts` checks
 that the three Worker environments stay identical apart from these values.
+Mainnet is served at `nvnmscan.io`, and its `scan.` host redirects there.
 
 ## Rebasing on upstream
 

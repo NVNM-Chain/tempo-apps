@@ -5,7 +5,7 @@ const EXPLORER_NETWORKS = [
 	{
 		env: 'nvnm-mainnet',
 		label: 'NVNM Mainnet',
-		host: 'https://scan.nvnm.mainnet.nvnmchain.io',
+		host: 'https://nvnmscan.io',
 		dotClassName: 'bg-positive',
 	},
 	{

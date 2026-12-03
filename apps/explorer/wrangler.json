@@ -174,6 +174,11 @@
 			"routes": [
 				{
 					"custom_domain": true,
+					"zone_name": "nvnmscan.io",
+					"pattern": "nvnmscan.io"
+				},
+				{
+					"custom_domain": true,
 					"zone_name": "mainnet.nvnmchain.io",
 					"pattern": "scan.nvnm.mainnet.nvnmchain.io"
 				}

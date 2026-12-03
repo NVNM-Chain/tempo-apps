@@ -65,10 +65,16 @@ describe('env sync', () => {
 	})
 
 	it.each([
-		['nvnm-canary', 'mantrachain.dev', 'nvnm.canary.mantrachain.dev'],
-		['nvnm-testnet', 'testnet.nvnmchain.io', 'nvnm.testnet.nvnmchain.io'],
-		['nvnm-mainnet', 'mainnet.nvnmchain.io', 'nvnm.mainnet.nvnmchain.io'],
-	] as const)('configures the %s worker like every other network', (env, zone, base) => {
+		['nvnm-canary', 'mantrachain.dev', 'nvnm.canary.mantrachain.dev', []],
+		['nvnm-testnet', 'testnet.nvnmchain.io', 'nvnm.testnet.nvnmchain.io', []],
+		// Mainnet's own domain comes first.
+		[
+			'nvnm-mainnet',
+			'mainnet.nvnmchain.io',
+			'nvnm.mainnet.nvnmchain.io',
+			['nvnmscan.io'],
+		],
+	] as const)('configures the %s worker like every other network', (env, zone, base, own) => {
 		expect(wrangler.env[env]).toMatchObject({
 			name: `explorer-${env}`,
 			vars: {
@@ -78,6 +84,11 @@ describe('env sync', () => {
 				VITE_SENTRY_TRACES_SAMPLE_RATE: '0',
 			},
 			routes: [
+				...own.map((domain) => ({
+					custom_domain: true,
+					zone_name: domain,
+					pattern: domain,
+				})),
 				{
 					custom_domain: true,
 					zone_name: zone,

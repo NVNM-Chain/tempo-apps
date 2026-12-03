@@ -8,7 +8,7 @@ import { nvnmChainByEnv } from '#lib/chains'
 import { getFeeTokenForChain } from '#lib/fee-token'
 
 const NVNM_HOST = 'https://scan.nvnm.canary.mantrachain.dev'
-const MAINNET_HOST = 'https://scan.nvnm.mainnet.nvnmchain.io'
+const MAINNET_HOST = 'https://nvnmscan.io'
 const TESTNET_HOST = 'https://scan.nvnm.testnet.nvnmchain.io'
 
 const SAMPLE_HASH =
