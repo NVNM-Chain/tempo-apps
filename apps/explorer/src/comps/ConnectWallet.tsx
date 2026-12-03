@@ -1,8 +1,20 @@
 import { Button as RegenButton } from 'regen-ui'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+	skipToken,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from '@tanstack/react-query'
 import { ClientOnly, Link } from '@tanstack/react-router'
 import * as React from 'react'
-import { formatUnits, type Chain, type Client, type Transport } from 'viem'
+import {
+	formatUnits,
+	InvalidParamsRpcError,
+	MethodNotFoundRpcError,
+	type Chain,
+	type Client,
+	type Transport,
+} from 'viem'
 import {
 	useChains,
 	useClient,
@@ -12,13 +24,11 @@ import {
 	useDisconnect,
 	useSwitchChain,
 } from 'wagmi'
-import { tempoModerato } from 'viem/chains'
 import { Actions } from 'viem/tempo'
-import { alphausd } from 'viem/tokens'
 import { Hooks } from 'wagmi/tempo'
 import { useTokenListMembership } from '#comps/TokenListMembership'
 import { cx } from '#lib/css'
-import { getApiUrl, getTempoEnv } from '#lib/env.ts'
+import { getApiUrl } from '#lib/env.ts'
 import { getFeeTokenForChain } from '#lib/fee-token'
 import { filterSupportedInjectedConnectors } from '#lib/wallets.ts'
 import { getTempoChain } from '#wagmi.config.ts'
@@ -127,8 +137,7 @@ function ConnectWalletInner({
 	return (
 		<div className="flex items-stretch gap-2 justify-end min-w-0 flex-1">
 			<ConnectedAddress />
-			{/* Testnet's RPC does not expose the faucet method. */}
-			{getTempoEnv() === 'nvnm-canary' && <FundAccountButton />}
+			<FundAccountButton />
 			{showAddChain && !isSupported && (
 				<Button
 					className="w-fit"
@@ -238,17 +247,37 @@ function ConnectedAddress() {
 	)
 }
 
-const ALPHA_USD = alphausd.addresses[tempoModerato.id]
+/** Whether `client`'s node serves Tempo's faucet, which it does only when run with `--faucet.enabled`. */
+export function servesFaucet(
+	client: Pick<Client, 'request'>,
+): Promise<boolean> {
+	// Asked to fund no one, a faucet answers that the address is missing. Other failures are left to the query's retries.
+	return client
+		.request({ method: 'tempo_fundAddress', params: [] } as never)
+		.then(
+			() => true,
+			(error: { code?: number }) => {
+				if (error.code === InvalidParamsRpcError.code) return true
+				if (error.code === MethodNotFoundRpcError.code) return false
+				throw error
+			},
+		)
+}
 
 function FundAccountButton() {
 	const { address } = useConnection()
 	const client = useClient()
 	const queryClient = useQueryClient()
+	const faucet = useQuery({
+		queryKey: ['faucet', TEMPO_CHAIN_ID],
+		queryFn: client ? () => servesFaucet(client) : skipToken,
+		staleTime: Number.POSITIVE_INFINITY,
+	})
 	const setFeeToken = Hooks.fee.useSetUserTokenSync()
 	const userToken = Hooks.fee.useUserToken({ account: address })
 
 	const [status, setStatus] = React.useState<
-		'idle' | 'funding' | 'setting-fee' | 'done'
+		'idle' | 'funding' | 'setting-fee' | 'done' | 'unset'
 	>('idle')
 
 	const fundAccount = useMutation({
@@ -272,13 +301,14 @@ function FundAccountButton() {
 
 		fundAccount.mutate(undefined, {
 			onSuccess: async () => {
-				if (!userToken.data?.address) {
+				// The network's own fee token: Tempo testnet's AlphaUSD is on no NVNM chain.
+				if (TEMPO_FEE_TOKEN && !userToken.data?.address) {
 					setStatus('setting-fee')
 					setFeeToken.mutate(
-						{ token: ALPHA_USD, account: address },
+						{ token: TEMPO_FEE_TOKEN, account: address },
 						{
 							onSuccess: () => setStatus('done'),
-							onError: () => setStatus('done'),
+							onError: () => setStatus('unset'),
 						},
 					)
 				} else {
@@ -289,12 +319,12 @@ function FundAccountButton() {
 		})
 	}
 
-	if (!address) return null
+	if (!address || !faucet.data) return null
 
-	if (status === 'done') {
+	if (status === 'done' || status === 'unset') {
 		return (
 			<span className="label-12 text-tertiary flex items-center gap-1">
-				Funded!
+				{status === 'done' ? 'Funded!' : 'Funded, fee token not set'}
 			</span>
 		)
 	}

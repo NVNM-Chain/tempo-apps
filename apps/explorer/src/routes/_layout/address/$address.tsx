@@ -21,7 +21,7 @@ import { accountFilterSearchSchema } from '#lib/domain/account-filter'
 import { Amount } from '#comps/Amount'
 import { AccountCard } from '#comps/AccountCard'
 import { WalletActions } from '#comps/WalletActions'
-import { ValidatorFees } from '#comps/ValidatorFees'
+import { usePaidTokens, ValidatorFees } from '#comps/ValidatorFees'
 import { ValidatorCard } from '#comps/ValidatorCard'
 import {
 	useVaultForAddress,
@@ -552,7 +552,10 @@ function RouteComponent() {
 		...validatorFeesQueryOptions(address),
 		enabled: isMounted && !isTip20,
 	})
-	const hasUnclaimedFees = (validatorFees?.fees.length ?? 0) > 0
+	// A payout from this page keeps the tab, with its link, after the fees it paid leave the list.
+	const paidTokens = usePaidTokens(address)
+	const hasUnclaimedFees =
+		(validatorFees?.fees.length ?? 0) > 0 || paidTokens.length > 0
 	const vault = useVaultForAddress(address)
 	const isVault = !isTip20 && Boolean(vault)
 	const visibleTabs: TabValue[] = React.useMemo(() => {
