@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - "main"
+      - "nvnm"
     paths:
       - "apps/tokenlist/**"
 
@@ -54,8 +54,8 @@ jobs:
 
   deploy:
     name: "Deploy tokenlist to GitHub Pages"
-    # if the branch is main or invoked by workflow_dispatch
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    # if the branch is nvnm or invoked by workflow_dispatch
+    if: github.ref == 'refs/heads/nvnm' || github.event_name == 'workflow_dispatch'
     needs: "pages-directory-listing"
     permissions:
       pages: "write"

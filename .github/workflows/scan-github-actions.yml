@@ -3,7 +3,7 @@ name: Scan GitHub Actions
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [nvnm]
   workflow_dispatch:
 
 permissions: {}

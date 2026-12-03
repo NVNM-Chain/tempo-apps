@@ -1,7 +1,7 @@
 name: CodeQL
 on:
   push:
-    branches: [main]
+    branches: [nvnm]
   pull_request:
   schedule:
     # Weekly, Monday 06:30 UTC
@@ -46,5 +46,5 @@ jobs:
         uses: github/codeql-action/analyze@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
         with:
           # Match the categories used by the previous default-setup analyses so
-          # their stale alerts are superseded and closed on the next main run.
+          # their stale alerts are superseded and closed on the next nvnm run.
           category: /language:${{ matrix.language }}
