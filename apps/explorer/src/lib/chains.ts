@@ -73,7 +73,7 @@ export const nvnmMainnet = defineChain({
 	blockExplorers: {
 		default: {
 			name: 'NVNM Mainnet Explorer',
-			url: 'https://scan.nvnm.mainnet.nvnmchain.io',
+			url: 'https://nvnmscan.io',
 		},
 	},
 	// nvnm-mainnet's genesis holds this one TIP-20.

@@ -13,7 +13,7 @@ Each network has its own deployment. Routes and parameters are the same on every
 | Network | URL | Redirects from |
 | --- | --- | --- |
 | nvnm-testnet | https://scan.nvnm.testnet.nvnmchain.io | - |
-| nvnm-mainnet | https://scan.nvnm.mainnet.nvnmchain.io | - |
+| nvnm-mainnet | https://nvnmscan.io | scan.nvnm.mainnet.nvnmchain.io |
 
 ## Page Routes
 

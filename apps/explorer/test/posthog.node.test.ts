@@ -23,6 +23,8 @@ const rejectedHosts = [
 	'explore.tempoxyz.dev.evil.com',
 	'eviltempo.xyz',
 	'eviltempoxyz.dev',
+	'evilnvnmscan.io',
+	'nvnmscan.io.evil.com',
 	'tempo.xyz',
 	'tempoxyz.dev',
 	'explorer-mainnet.example.workers.dev',

@@ -1,7 +1,7 @@
-// Allow any depth of subdomain under Tempo's and NVNM's domains, including internal previews.
-// The leading dot prevents lookalike domains from matching.
+// Allow any depth of subdomain under Tempo's and NVNM's domains, including internal previews, and mainnet's own
+// domain exactly. The leading dot, like the anchor, prevents lookalike domains from matching.
 const POSTHOG_HOST_PATTERN =
-	/\.(?:tempoxyz\.dev|tempo\.xyz|nvnmchain\.io|mantrachain\.dev)$/
+	/(?:\.(?:tempoxyz\.dev|tempo\.xyz|nvnmchain\.io|mantrachain\.dev)|^nvnmscan\.io)$/
 
 export function isPostHogHost(hostname: string): boolean {
 	return POSTHOG_HOST_PATTERN.test(hostname)

@@ -20,8 +20,23 @@ describe('explorer host policy', () => {
 		})
 	})
 
-	it('leaves the canonical host alone', () => {
+	it("redirects mainnet's first host to its own domain, path and query kept", () => {
+		expect(
+			getExplorerHostPolicy(
+				'https://scan.nvnm.mainnet.nvnmchain.io/tx/0xabc?x=1',
+			),
+		).toEqual({
+			type: 'redirect',
+			location: 'https://nvnmscan.io/tx/0xabc?x=1',
+		})
+		expect(
+			getExplorerHostPolicy('https://scan.nvnm.mainnet.nvnmchain.io/'),
+		).toEqual({ type: 'redirect', location: 'https://nvnmscan.io/' })
+	})
+
+	it('leaves the canonical hosts alone', () => {
 		expect(getExplorerHostPolicy(`https://${NVNM_HOST}/`)).toBeUndefined()
+		expect(getExplorerHostPolicy('https://nvnmscan.io/blocks')).toBeUndefined()
 	})
 
 	it('no longer recognises Tempo public hosts', () => {
@@ -52,6 +67,12 @@ describe('canonical urls and schema.org payload', () => {
 	it('builds canonical urls for the testnet deployment', () => {
 		expect(getCanonicalExplorerUrl('nvnm-testnet', '/tokens')).toBe(
 			'https://scan.nvnm.testnet.nvnmchain.io/tokens',
+		)
+	})
+
+	it("builds mainnet's canonical urls on its own domain", () => {
+		expect(getCanonicalExplorerUrl('nvnm-mainnet', '/tokens')).toBe(
+			'https://nvnmscan.io/tokens',
 		)
 	})
 

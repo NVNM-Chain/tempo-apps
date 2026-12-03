@@ -23,7 +23,7 @@ For a full reference, see [`/llms-full.txt`](/llms-full.txt).
 | Network | URL | Redirects from |
 | --- | --- | --- |
 | nvnm-testnet | https://scan.nvnm.testnet.nvnmchain.io | - |
-| nvnm-mainnet | https://scan.nvnm.mainnet.nvnmchain.io | - |
+| nvnm-mainnet | https://nvnmscan.io | scan.nvnm.mainnet.nvnmchain.io |
 
 ## Pages
 

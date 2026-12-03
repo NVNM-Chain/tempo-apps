@@ -5,7 +5,7 @@ export const EXPLORER_ORGANIZATION_ID = 'https://mantrachain.io/#organization'
 const CANONICAL_EXPLORER_ORIGINS: Partial<Record<TempoEnv, string>> = {
 	'nvnm-canary': 'https://scan.nvnm.canary.mantrachain.dev',
 	'nvnm-testnet': 'https://scan.nvnm.testnet.nvnmchain.io',
-	'nvnm-mainnet': 'https://scan.nvnm.mainnet.nvnmchain.io',
+	'nvnm-mainnet': 'https://nvnmscan.io',
 }
 
 const EXPLORER_HOST_REDIRECTS = new Map([
@@ -13,6 +13,8 @@ const EXPLORER_HOST_REDIRECTS = new Map([
 		'scan.787222.nvnm.canary.mantrachain.dev',
 		'scan.nvnm.canary.mantrachain.dev',
 	],
+	// Mainnet's first host, still routed to its Worker.
+	['scan.nvnm.mainnet.nvnmchain.io', 'nvnmscan.io'],
 ])
 
 /** Hosts served with `noindex`: the internal canary must never be indexed; mainnet is public. */
