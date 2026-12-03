@@ -107,12 +107,31 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 	const symbols = new Map(
 		fees.map((fee) => [fee.token.toLowerCase(), fee.symbol]),
 	)
+	const chain = getTempoChain()
+	const connection = useConnection()
+	// Asked once, of the first row: a fork locks every payout alike.
+	const probe = useSimulateContract({
+		chainId: chain.id,
+		address: Addresses.feeManager,
+		abi: Abis.feeManager,
+		functionName: 'distributeFees',
+		args: fees[0] && [address, fees[0].token],
+		// From the connected wallet, which it needs on this chain.
+		query: {
+			enabled:
+				visible &&
+				fees.length > 0 &&
+				connection.status === 'connected' &&
+				connection.chainId === chain.id,
+		},
+	})
+	const locked = isLocked(probe.error)
 	return (
 		<>
-			{/* In place of the list alone: the payouts below are in memory, which a reload would lose. */}
-			{query.isError ? (
+			{/* Retried in place: the payouts below are in memory, which a reload would lose. */}
+			{query.isError && (
 				<p role="alert" className="p-[16px] text-[13px] text-red-400">
-					Unable to load all unclaimed fees.{' '}
+					Unable to load the latest unclaimed fees.{' '}
 					<button
 						type="button"
 						disabled={query.isFetching}
@@ -122,7 +141,9 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 						{query.isFetching ? 'Retrying…' : 'Try again'}
 					</button>
 				</p>
-			) : (
+			)}
+			{/* A refresh that failed keeps the rows it had, and their payouts. */}
+			{(query.data || !query.isError) && (
 				<DataGrid
 					columns={columns}
 					items={(mode) =>
@@ -145,6 +166,7 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 									token={fee.token}
 									visible={visible}
 									amount={fee.amount}
+									locked={locked}
 									reload={() => void query.refetch()}
 								/>
 							)
@@ -422,14 +444,28 @@ export async function payOut<request>(
 	}
 }
 
+/** Whether a simulated payout failed because a fork holds the fees. */
+function isLocked(error: unknown): boolean {
+	return (
+		error instanceof BaseError &&
+		error.walk(
+			(e) =>
+				e instanceof ContractFunctionRevertedError &&
+				e.data?.errorName === 'FeesLocked',
+		) !== null
+	)
+}
+
 /** `distributeFees(recipient, token)` from the connected wallet, sent once its simulation goes through. */
 function Payout(props: {
 	recipient: Address.Address
 	token: Address.Address
-	/** Whether the panel shows: a hidden tab still renders its rows, and simulates nothing. */
+	/** Whether the panel shows: a hidden tab still renders its rows, and reads nothing. */
 	visible: boolean
 	/** What the list shows held. */
 	amount: string
+	/** Whether the panel found payouts locked. */
+	locked: boolean
 	/** Reads the list again. */
 	reload: () => void
 }): React.JSX.Element {
@@ -442,7 +478,7 @@ function Payout(props: {
 		recipient,
 		token,
 	)
-	// Both checks run again when the listed amount changes or a payout mines, and only while they are enabled.
+	// A new listed amount or a mined payout reads what is held again, and drops the last simulation.
 	const scopeKey = [amount, minedAt].join()
 	const simulation = useSimulateContract({
 		// Also binds the write to this chain: a wallet on another one is refused, not sent there.
@@ -452,8 +488,8 @@ function Payout(props: {
 		functionName: 'distributeFees',
 		args: [recipient, token],
 		scopeKey,
-		// From the connected wallet, which it needs on this chain.
-		query: { enabled: props.visible && connected && onChain },
+		// Run by a click alone: one per row on load would queue ahead of the clicked row's checks.
+		query: { enabled: false },
 	})
 	// What is held now, from the chain: the list trails it, and a payout of nothing still goes through.
 	const held = useReadContract({
@@ -479,28 +515,19 @@ function Payout(props: {
 	}, [recipient, token, props.visible, connection.address, connection.chainId])
 	const busy = React.useRef(false)
 
-	const locked =
-		simulation.error instanceof BaseError &&
-		simulation.error.walk(
-			(e) =>
-				e instanceof ContractFunctionRevertedError &&
-				e.data?.errorName === 'FeesLocked',
-		) !== null
+	const locked = props.locked || isLocked(simulation.error)
 	// Named with the token: every row has the same buttons.
 	const named = HexFormatter.truncate(token)
-	// The checks and the list, read again by hand, without sending: the list may still show an amount paid out since.
+	// What is held and the list, read again by hand: the list may still show an amount paid out since.
 	const again = (
 		<button
 			type="button"
 			aria-label={`Check again ${named}`}
-			disabled={held.isFetching || simulation.isFetching}
-			title={
-				((held.error ?? simulation.error) as BaseError | null)?.shortMessage
-			}
+			disabled={held.isFetching}
+			title={(held.error as BaseError | null)?.shortMessage}
 			onClick={() => {
 				props.reload()
 				void held.refetch()
-				if (connected && onChain) void simulation.refetch()
 			}}
 			className={action}
 		>
@@ -527,10 +554,14 @@ function Payout(props: {
 				{empty && <> {again}</>}
 			</span>
 		)
-	if (held.isError || simulation.isError) return again
+	if (held.isError) return again
 
 	const pending = attempt?.status === 'pending'
-	const error = attempt?.error as BaseError | null | undefined
+	// A click's failed simulation, else the wallet's refusal: either way the next click starts over.
+	const error = (simulation.error ?? attempt?.error) as
+		| BaseError
+		| null
+		| undefined
 	const label = pending
 		? 'Confirm in wallet…'
 		: unconfirmed
@@ -541,7 +572,6 @@ function Payout(props: {
 	const disabled =
 		!held.isSuccess ||
 		held.isFetching ||
-		!simulation.isSuccess ||
 		simulation.isFetching ||
 		pending ||
 		waiting

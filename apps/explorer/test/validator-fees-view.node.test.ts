@@ -34,6 +34,8 @@ const { query, section, simulate, readContract, writeContract, wallet } =
 				isFetching?: boolean
 				isSuccess?: boolean
 			},
+			// The panel's lock check, where it differs from a row's `simulation`.
+			probe: undefined as { error?: Error } | undefined,
 			// Mutations in the cache, as `useMutationState` filters them.
 			mutations: [] as { meta?: object; state: Record<string, unknown> }[],
 			receipt: {} as Receipt,
@@ -73,9 +75,10 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 vi.mock('wagmi', () => ({
 	useConnection: () => ({ status: wallet.status, chainId: wallet.chainId }),
-	useSimulateContract: (call: unknown) => {
+	useSimulateContract: (call: { scopeKey?: string }) => {
 		simulate(call)
-		return wallet.simulation
+		// Only a row's simulation has a scope key.
+		return (call.scopeKey === undefined && wallet.probe) || wallet.simulation
 	},
 	useWriteContract: (options: unknown) => {
 		writeContract(options)
@@ -157,6 +160,7 @@ beforeEach(() => {
 	wallet.status = 'disconnected'
 	wallet.chainId = 4217
 	wallet.simulation = { data: { request: {} }, isSuccess: true }
+	wallet.probe = undefined
 	wallet.mutations = []
 	wallet.receipt = { isPending: true }
 	wallet.receipts = {}
@@ -197,9 +201,13 @@ describe('unclaimed fee grid', () => {
 	it('keeps missing data and failed reads distinct from zero balances', () => {
 		query.mockReturnValue({ data: undefined, isError: false })
 		expect(render()).toContain('aria-busy="true"')
+		query.mockReturnValue({ data: undefined, isError: true })
+		expect(render()).toContain('role="alert"')
+		expect(render()).not.toContain('grid-cols-subgrid')
+		// A refresh that failed keeps the rows it had.
 		query.mockReturnValue({ data, isError: true })
 		expect(render()).toContain('role="alert"')
-		expect(render()).not.toContain('1.178057')
+		expect(render()).toContain('1.178057')
 		query.mockReturnValue({ data: { ...data, fees: [] }, isError: false })
 		expect(render()).toContain('No unclaimed fees.')
 	})
@@ -235,7 +243,7 @@ describe('payout', () => {
 		refetch: async () => ({ data, isSuccess }),
 	})
 
-	it('waits for a wallet, then pays out what the simulation allows', () => {
+	it('waits for a wallet, then offers the payout without simulating it first', () => {
 		// Asked for before a failed check: without one, a wallet's simulation fails.
 		wallet.simulation = {
 			error: new Error('Connector not connected'),
@@ -252,7 +260,9 @@ describe('payout', () => {
 		expect(button()).toContain(
 			`aria-label="Pay out ${HexFormatter.truncate(token)}"`,
 		)
-		wallet.simulation = {}
+		wallet.simulation = {} // not run until the click
+		expect(button()).not.toContain('disabled=""')
+		wallet.simulation = { isFetching: true }
 		expect(button()).toContain('disabled=""')
 	})
 
@@ -317,19 +327,24 @@ describe('payout', () => {
 
 	it('shows the fees a fork holds as locked', () => {
 		wallet.status = 'connected'
-		wallet.simulation = {
-			error: new ContractFunctionRevertedError({
-				abi: Abis.feeManager,
-				data: '0x8e2ddf3e', // FeesLocked()
-				functionName: 'distributeFees',
-			}),
-			isError: true, // an outcome, not a check to run again
-		}
+		const error = new ContractFunctionRevertedError({
+			abi: Abis.feeManager,
+			data: '0x8e2ddf3e', // FeesLocked()
+			functionName: 'distributeFees',
+		})
+		// From the panel's one check, with no row simulated.
+		wallet.probe = { error }
+		wallet.simulation = {}
 		const html = render()
 		expect(html).toContain('<span class="text-tertiary">Locked</span>')
 		// In the note, as the row's cell takes no hover or focus.
 		expect(html).toContain('Fees marked Locked')
 		expect(html).not.toContain('<button')
+		// Or from a row's own click, should the fork come with the page open: an outcome, not a check to run again.
+		wallet.probe = {}
+		wallet.simulation = { error, isError: true }
+		expect(render()).toContain('<span class="text-tertiary">Locked</span>')
+		expect(button()).toBeUndefined()
 	})
 
 	const sent = (
@@ -374,21 +389,32 @@ describe('payout', () => {
 		expect(render()).toContain('>Sending…</a>')
 	})
 
-	it('simulates only while the panel shows, from a wallet on its network', () => {
-		const enabled = () => simulate.mock.lastCall?.[0].query.enabled
-		render()
-		expect(enabled()).toBe(false) // no wallet to simulate from
+	it('asks once whether payouts are locked, while the panel shows a wallet on its network, and simulates no row', () => {
+		const other = '0x20c0000000000000000000000000000000000001'
+		query.mockReturnValue({
+			data: {
+				...data,
+				fees: [data.fees[0], { ...data.fees[0], token: other }],
+			},
+			isError: false,
+		})
+		/** Whether the panel's check runs, and whether any row's simulation does. */
+		const enabled = (active = true) => {
+			simulate.mockClear()
+			render(active)
+			const [[panel], ...rows] = simulate.mock.calls
+			expect(panel.args).toEqual([address, token]) // the first row's
+			expect(rows).toHaveLength(2)
+			return [panel.query.enabled, rows.some(([row]) => row.query.enabled)]
+		}
+		expect(enabled()).toEqual([false, false]) // no wallet to simulate from
 		wallet.status = 'connected'
-		render(false)
-		expect(enabled()).toBe(false) // a hidden tab still renders its rows
-		render()
-		expect(enabled()).toBe(true)
+		expect(enabled(false)).toEqual([false, false]) // a hidden tab still renders its rows
+		expect(enabled()).toEqual([true, false])
 		section.mode = 'stacked'
-		render(false)
-		expect(enabled()).toBe(true)
+		expect(enabled(false)).toEqual([true, false])
 		wallet.chainId = 1
-		render()
-		expect(enabled()).toBe(false)
+		expect(enabled()).toEqual([false, false])
 	})
 
 	it('pays out only what the chain holds now, which the list can trail', () => {
@@ -532,13 +558,14 @@ describe('payout', () => {
 			isFetching: true,
 		}
 		expect(button()).toContain('disabled=""')
-		// A simulation that fails now keeps its last request, which is not sent: the checks run again first.
+		// A click whose simulation failed sent nothing, and the next one starts over.
 		wallet.simulation = {
 			data: { request: {} },
 			error: new Error('reverted'),
 			isError: true,
 		}
-		expect(button()).toContain('>Check again<')
+		expect(button()).toContain('>Retry<')
+		expect(button()).not.toContain('disabled=""')
 		wallet.simulation = { data: { request: {} }, isSuccess: true }
 		// A wait that gave up: the status line looks again, and the row offers to pay out again.
 		const lost = new Error('Transaction not found')

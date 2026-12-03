@@ -29,7 +29,7 @@ export async function refetchValidatorFeesUntil(
 	block: bigint,
 	signal: AbortSignal,
 ): Promise<boolean> {
-	// Read apart from the shown query, where a failed read would replace the list with an alert.
+	// Read apart from the shown query, where a failed read would raise the panel's alert.
 	const { queryKey, queryFn } = validatorFeesQueryOptions(address)
 	const reached = () => {
 		const shown = queryClient.getQueryData<Fees>(queryKey)
