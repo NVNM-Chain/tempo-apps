@@ -1,7 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
 	buildExplorerNetworkHref,
-	EXPLORER_NETWORK_OPTIONS,
 	getActiveExplorerNetworkOption,
 	isExplorerNetworkPathPreservable,
 } from '#lib/explorer-network.ts'
@@ -17,29 +16,30 @@ const SAMPLE_HASH =
 const SAMPLE_ADDRESS = '0x20c0000000000000000000000000000000000000'
 
 describe('explorer network switcher hrefs', () => {
-	it('offers NVNM chains only — Tempo networks are not served by this build', () => {
-		expect(EXPLORER_NETWORK_OPTIONS).toEqual([
-			expect.objectContaining({ env: 'nvnm-mainnet', host: MAINNET_HOST }),
-			expect.objectContaining({ env: 'nvnm-testnet', host: TESTNET_HOST }),
-			expect.objectContaining({ env: 'nvnm-canary', host: NVNM_HOST }),
-		])
-		expect(
-			EXPLORER_NETWORK_OPTIONS.some((option) =>
-				option.host.includes('tempo.xyz'),
-			),
-		).toBe(false)
+	afterEach(() => {
+		vi.unstubAllEnvs()
 	})
 
-	it('resolves the active option for each env', () => {
-		expect(getActiveExplorerNetworkOption('nvnm-mainnet')).toEqual(
-			EXPLORER_NETWORK_OPTIONS[0],
+	it.each([
+		['nvnm-testnet', '', ['nvnm-mainnet', 'nvnm-testnet']],
+		['nvnm-testnet', 'true', ['nvnm-mainnet', 'nvnm-testnet', 'nvnm-canary']],
+		['nvnm-canary', '', ['nvnm-mainnet', 'nvnm-testnet', 'nvnm-canary']],
+	])('a %s build with VITE_SHOW_CANARY=%j offers %j', async (build, flag, envs) => {
+		vi.stubEnv('VITE_TEMPO_ENV', build)
+		vi.stubEnv('VITE_SHOW_CANARY', flag)
+		vi.resetModules()
+		const { EXPLORER_NETWORK_OPTIONS } = await import(
+			'#lib/explorer-network.ts'
 		)
-		expect(getActiveExplorerNetworkOption('nvnm-testnet')).toEqual(
-			EXPLORER_NETWORK_OPTIONS[1],
-		)
-		expect(getActiveExplorerNetworkOption('nvnm-canary')).toEqual(
-			EXPLORER_NETWORK_OPTIONS[2],
-		)
+		expect(EXPLORER_NETWORK_OPTIONS.map((option) => option.env)).toEqual(envs)
+	})
+
+	it.each([
+		['nvnm-mainnet', MAINNET_HOST],
+		['nvnm-testnet', TESTNET_HOST],
+		['nvnm-canary', NVNM_HOST],
+	] as const)('resolves %s to %s', (env, host) => {
+		expect(getActiveExplorerNetworkOption(env)).toMatchObject({ env, host })
 	})
 
 	it('connects testnet to its RPC, websocket and explorer with Tempo formatting', () => {

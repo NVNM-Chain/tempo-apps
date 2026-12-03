@@ -69,12 +69,14 @@ describe('templates', () => {
 	it.each([
 		'llms.template.md',
 		'llms-full.template.md',
-	])('%s lists every wrangler.json network', (file) => {
+	])('%s lists every wrangler.json network but Canary, which is internal', (file) => {
 		const template = readFileSync(
 			new URL(`../src/lib/llms/${file}`, import.meta.url),
 			'utf8',
 		)
+		expect(template).not.toContain('canary')
 		for (const [name, env] of Object.entries(wrangler.env)) {
+			if (name === 'nvnm-canary') continue
 			const hosts = env.routes.map((route) => route.pattern)
 			const aliases = hosts.filter((host) =>
 				getExplorerHostPolicy(`https://${host}/`),

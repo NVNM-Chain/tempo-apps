@@ -1,11 +1,7 @@
 import type { TempoEnv } from './env'
 
-/**
- * Networks offered in the header switcher.
- *
- * NVNM chains only — Tempo's public networks are not served by this build.
- */
-export const EXPLORER_NETWORK_OPTIONS = [
+/** NVNM chains only — Tempo's public networks are not served by this build. */
+const EXPLORER_NETWORKS = [
 	{
 		env: 'nvnm-mainnet',
 		label: 'NVNM Mainnet',
@@ -26,8 +22,16 @@ export const EXPLORER_NETWORK_OPTIONS = [
 	},
 ] as const
 
+/** Networks offered in the header switcher: Canary on its own build, and elsewhere only by `VITE_SHOW_CANARY`. */
+export const EXPLORER_NETWORK_OPTIONS = EXPLORER_NETWORKS.filter(
+	(option) =>
+		option.env !== 'nvnm-canary' ||
+		import.meta.env.VITE_TEMPO_ENV === 'nvnm-canary' ||
+		import.meta.env.VITE_SHOW_CANARY === 'true',
+)
+
 export function getActiveExplorerNetworkOption(tempoEnv: TempoEnv) {
-	const option = EXPLORER_NETWORK_OPTIONS.find(
+	const option = EXPLORER_NETWORKS.find(
 		(candidate) => candidate.env === tempoEnv,
 	)
 	if (!option) throw new Error(`Unknown explorer network: ${tempoEnv}`)

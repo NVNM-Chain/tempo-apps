@@ -22,7 +22,6 @@ For a full reference, see [`/llms-full.txt`](/llms-full.txt).
 
 | Network | URL | Redirects from |
 | --- | --- | --- |
-| nvnm-canary | https://scan.nvnm.canary.mantrachain.dev | - |
 | nvnm-testnet | https://scan.nvnm.testnet.nvnmchain.io | - |
 | nvnm-mainnet | https://scan.nvnm.mainnet.nvnmchain.io | - |
 
