@@ -1,5 +1,6 @@
 import {
 	type Mutation,
+	queryOptions,
 	skipToken,
 	useMutationState,
 	useQueries,
@@ -12,9 +13,12 @@ import * as React from 'react'
 import {
 	BaseError,
 	ContractFunctionRevertedError,
+	formatUnits,
 	type Hex,
 	isAddressEqual,
+	type Log,
 	parseEventLogs,
+	type PublicClient,
 } from 'viem'
 import { Addresses } from 'viem/tempo'
 import {
@@ -36,7 +40,7 @@ import { ConnectWallet } from '#comps/ConnectWallet'
 import { DataGrid } from '#comps/DataGrid'
 import { Sections } from '#comps/Sections'
 import { Abis } from '#lib/abis'
-import { HexFormatter } from '#lib/formatting'
+import { HexFormatter, PriceFormatter } from '#lib/formatting'
 import { useIsMounted } from '#lib/hooks'
 import {
 	refetchValidatorFeesUntil,
@@ -231,6 +235,7 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 						<PayoutStatus recipient={address} token={token} onMined={onMined} />
 					</p>
 				))}
+				<FeeShares fees={fees} visible={visible} />
 				{/* A row of its own: beside the note, it shrinks to nothing and draws over the text. */}
 				<div className="flex">
 					<ConnectWallet />
@@ -269,6 +274,45 @@ export function usePaidTokens(recipient: Address.Address): Address.Address[] {
 	return [...new Set(tokens.filter((token) => token !== undefined))]
 }
 
+/** The FeeManager's `FeesDistributed` logs among `logs`: another contract can emit an event of the same shape. */
+function feesDistributed(
+	logs: readonly Log[],
+	args?: { validator?: Address.Address; token?: Address.Address },
+) {
+	return parseEventLogs({
+		abi: Abis.feeManager,
+		eventName: 'FeesDistributed',
+		args,
+		logs: logs.filter((log) =>
+			isAddressEqual(log.address, Addresses.feeManager),
+		),
+	})
+}
+
+/**
+ * A sent transaction's mined receipt, a replacement's if the wallet sped it up or cancelled it, reverted or not
+ * (wagmi's waiter throws on a revert). One the pool dropped never mines: its wait gives up after a minute, and only
+ * "Check again" looks it up after that.
+ */
+function receiptQuery(
+	client: ReturnType<typeof usePublicClient>,
+	chainId: number,
+	hash: Hex | undefined,
+) {
+	return queryOptions({
+		queryKey: ['payoutReceipt', chainId, hash],
+		queryFn:
+			client && hash
+				? () => client.waitForTransactionReceipt({ hash, timeout: 60_000 })
+				: skipToken,
+		staleTime: Number.POSITIVE_INFINITY,
+		retry: false,
+		retryOnMount: false,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+	})
+}
+
 /** The latest attempt to pay `token` out to `recipient`, and each payout a wallet sent, oldest first, with how it ended. */
 function usePayouts(recipient: Address.Address, token: Address.Address) {
 	const attempts = useMutationState({
@@ -285,22 +329,10 @@ function usePayouts(recipient: Address.Address, token: Address.Address) {
 	)
 	const chainId = getTempoChain().id
 	const client = usePublicClient({ chainId })
-	// Each payout's mined receipt, a replacement's if the wallet sped it up or cancelled it, reverted or not (wagmi's
-	// waiter throws on a revert). The row and the status line share these queries. One the pool dropped never mines:
-	// its wait gives up after a minute, and it is looked up again only from the status line. Every payout stays
-	// watched, as the one sent after it need not be the one that pays.
+	// The row and the status line share these queries. Every payout stays watched, as the one sent after it need not
+	// be the one that pays.
 	const receipts = useQueries({
-		queries: hashes.map((hash) => ({
-			queryKey: ['payoutReceipt', chainId, hash],
-			queryFn: client
-				? () => client.waitForTransactionReceipt({ hash, timeout: 60_000 })
-				: skipToken,
-			staleTime: Number.POSITIVE_INFINITY,
-			retry: false,
-			retryOnMount: false,
-			refetchOnWindowFocus: false,
-			refetchOnReconnect: false,
-		})),
+		queries: hashes.map((hash) => receiptQuery(client, chainId, hash)),
 	})
 	const sent = receipts.map((receipt, i) => {
 		const found = receipt.data
@@ -312,15 +344,7 @@ function usePayouts(recipient: Address.Address, token: Address.Address) {
 			lost: !found && !waiting,
 			paid:
 				found?.status === 'success' &&
-				parseEventLogs({
-					abi: Abis.feeManager,
-					eventName: 'FeesDistributed',
-					args: { validator: recipient, token },
-					// Only the FeeManager's: another contract can emit an event of the same shape.
-					logs: found.logs.filter((log) =>
-						isAddressEqual(log.address, Addresses.feeManager),
-					),
-				}).length > 0,
+				feesDistributed(found.logs, { validator: recipient, token }).length > 0,
 			error: receipt.error,
 			check: () => void receipt.refetch(),
 		}
@@ -357,45 +381,72 @@ function PayoutStatus(props: {
 
 	return (
 		<>
-			{sent.map(({ hash, found, waiting, lost, paid, error, check }, i) => {
-				// By transaction, which tells several payouts of one token apart.
-				const id = HexFormatter.truncate(found?.transactionHash ?? hash)
-				return (
-					<React.Fragment key={hash}>
-						{i > 0 && ', '}
-						<Link
-							to="/tx/$hash"
-							params={{ hash: found?.transactionHash ?? hash }}
-							title={error?.message}
-							className="text-accent press-down"
-						>
-							{waiting
-								? 'Sending…'
-								: !found
-									? 'Could not confirm'
-									: found.status !== 'success'
-										? 'Reverted'
-										: paid
-											? 'Paid out'
-											: 'Not paid out'}
-							{sent.length > 1 && ` ${id}`}
-						</Link>
-						{lost && (
-							<>
-								{' '}
-								<button
-									type="button"
-									aria-label={`Check again ${id}`}
-									onClick={check}
-									className={action}
-								>
-									Check again
-								</button>
-							</>
-						)}
-					</React.Fragment>
-				)
-			})}
+			{sent.map(({ hash, found, waiting, paid, error, check }, i) => (
+				<React.Fragment key={hash}>
+					{i > 0 && ', '}
+					<Outcome
+						hash={hash}
+						found={found}
+						waiting={waiting}
+						error={error}
+						check={check}
+						did={paid}
+						words={['Paid out', 'Not paid out']}
+						// By transaction, which tells several payouts of one token apart.
+						named={sent.length > 1}
+					/>
+				</React.Fragment>
+			))}
+		</>
+	)
+}
+
+/** A sent transaction's link, worded by how it ended, with a way to look it up again once its wait gave up. */
+function Outcome(props: {
+	hash: Hex
+	found: { status: string; transactionHash: Hex } | undefined
+	waiting: boolean
+	error: Error | null
+	check: () => void
+	/** Whether it moved what it was sent for, and the words for each case. */
+	did: boolean
+	words: readonly [did: string, didNot: string]
+	/** Whether to name it by its hash. */
+	named?: boolean
+}): React.JSX.Element {
+	const { found, waiting } = props
+	const hash = found?.transactionHash ?? props.hash
+	const id = HexFormatter.truncate(hash)
+	return (
+		<>
+			<Link
+				to="/tx/$hash"
+				params={{ hash }}
+				title={props.error?.message}
+				className="text-accent press-down"
+			>
+				{waiting
+					? 'Sending…'
+					: !found
+						? 'Could not confirm'
+						: found.status !== 'success'
+							? 'Reverted'
+							: props.words[props.did ? 0 : 1]}
+				{props.named && ` ${id}`}
+			</Link>
+			{!found && !waiting && (
+				<>
+					{' '}
+					<button
+						type="button"
+						aria-label={`Check again ${id}`}
+						onClick={props.check}
+						className={action}
+					>
+						Check again
+					</button>
+				</>
+			)}
 		</>
 	)
 }
@@ -597,5 +648,179 @@ function Payout(props: {
 		>
 			{label}
 		</button>
+	)
+}
+
+/**
+ * What `claimFeeShares` would send for each of `tokens` now, with no entry where it would fail, as it does for every
+ * token before N1. From one simulation: the FeeManager has no view of the shares.
+ */
+export async function readFeeShares(
+	client: Pick<PublicClient, 'simulateCalls'>,
+	tokens: readonly Address.Address[],
+): Promise<Record<Address.Address, bigint>> {
+	const { results } = await client.simulateCalls({
+		calls: tokens.map(
+			(token) =>
+				({
+					to: Addresses.feeManager,
+					abi: Abis.feeManager,
+					functionName: 'claimFeeShares',
+					args: [token],
+				}) as const,
+		),
+	})
+	const shares: Record<Address.Address, bigint> = {}
+	for (const [i, token] of tokens.entries()) {
+		const result = results[i]
+		if (result?.status === 'success')
+			shares[token] = feesDistributed(result.logs ?? []).reduce(
+				(sum, { args }) => sum + args.amount,
+				0n,
+			)
+	}
+	return shares
+}
+
+/** The devshare and buyback shares that N1 splits off every fee, by token: anyone may send them to their wallets. */
+function FeeShares(props: {
+	fees: readonly { token: Address.Address; symbol: string | null }[]
+	visible: boolean
+}): React.JSX.Element {
+	const chainId = getTempoChain().id
+	const client = usePublicClient({ chainId })
+	const tokens = props.fees.map(({ token }) => token)
+	const shares = useQuery({
+		queryKey: ['feeShares', chainId, tokens],
+		queryFn: client ? () => readFeeShares(client, tokens) : skipToken,
+		enabled: props.visible && tokens.length > 0,
+	})
+	return (
+		<>
+			{props.fees.map(({ token, symbol }) => {
+				const amount = shares.data?.[token]
+				// No line, and none of its wallet hooks, where there is no claiming.
+				return (
+					amount !== undefined && (
+						<FeeShare
+							key={token}
+							token={token}
+							name={symbol ?? HexFormatter.truncate(token)}
+							amount={amount}
+							refetch={shares.refetch}
+						/>
+					)
+				)
+			})}
+		</>
+	)
+}
+
+/** One token's shares, with the claim a wallet sent for them from here. */
+function FeeShare(props: {
+	token: Address.Address
+	name: string
+	/** What a claim would send now. */
+	amount: bigint
+	/** Reads every token's amount again. */
+	refetch: () => Promise<{
+		isSuccess: boolean
+		data?: Record<Address.Address, bigint> | undefined
+	}>
+}): React.JSX.Element | null {
+	const { token, name, amount, refetch } = props
+	const chain = getTempoChain()
+	const connection = useConnection()
+	const client = usePublicClient({ chainId: chain.id })
+	// Run by a click alone, as a row's payout is.
+	const simulation = useSimulateContract({
+		chainId: chain.id,
+		address: Addresses.feeManager,
+		abi: Abis.feeManager,
+		functionName: 'claimFeeShares',
+		args: [token],
+		query: { enabled: false },
+	})
+	const write = useWriteContract()
+	const hash = write.data
+	const receipt = useQuery(receiptQuery(client, chain.id, hash))
+	const found = receipt.data
+	const waiting =
+		hash !== undefined && !found && (receipt.isPending || receipt.isFetching)
+	const lost = hash !== undefined && !found && !waiting
+	// Another claim may have mined first, and left this one nothing.
+	const claimed =
+		found?.status === 'success' &&
+		feesDistributed(found.logs, { token }).length > 0
+	React.useEffect(() => {
+		// A mined claim empties the shares.
+		if (found) void refetch()
+	}, [found, refetch])
+	const busy = React.useRef(false)
+
+	// Nothing to show with no shares held and no claim sent from here.
+	if (amount === 0n && !hash) return null
+	const error = (simulation.error ?? write.error) as BaseError | null
+	const label = write.isPending
+		? 'Confirm in wallet…'
+		: error
+			? 'Retry'
+			: 'Claim'
+	return (
+		<p className="text-[13px] text-secondary">
+			Devshare and buyback shares of {name}:{' '}
+			{PriceFormatter.formatAmountFull(formatUnits(amount, 6))}
+			{amount > 0n &&
+				connection.status === 'connected' &&
+				connection.chainId === chain.id && (
+					<>
+						{' '}
+						<button
+							type="button"
+							aria-label={`${label} ${name} shares`}
+							disabled={write.isPending || waiting || simulation.isFetching}
+							title={
+								error?.shortMessage ?? 'Send these shares to their wallets'
+							}
+							onClick={() =>
+								void payOut(
+									{
+										refetch: () =>
+											refetch().then(({ isSuccess, data }) => ({
+												isSuccess,
+												data: data?.[token],
+											})),
+									},
+									simulation,
+									// A refusal stays in the write's state, which the button shows.
+									(request) =>
+										write.mutateAsync(request).catch(() => undefined),
+									// One whose wait gave up may still mine, and then the next sends nothing for its fee.
+									{ unconfirmed: lost, busy },
+								)
+							}
+							className={action}
+						>
+							{label}
+						</button>
+					</>
+				)}
+			<span role="status">
+				{hash && (
+					<>
+						{' '}
+						<Outcome
+							hash={hash}
+							found={found}
+							waiting={waiting}
+							error={receipt.error}
+							check={() => void receipt.refetch()}
+							did={claimed}
+							words={['Claimed', 'Nothing claimed']}
+						/>
+					</>
+				)}
+			</span>
+		</p>
 	)
 }

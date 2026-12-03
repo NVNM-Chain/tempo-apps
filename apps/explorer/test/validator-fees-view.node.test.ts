@@ -6,7 +6,7 @@ import {
 	encodeEventTopics,
 } from 'viem'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { payOut, ValidatorFees } from '#comps/ValidatorFees'
+import { payOut, readFeeShares, ValidatorFees } from '#comps/ValidatorFees'
 import { Abis } from '#lib/abis'
 import { HexFormatter } from '#lib/formatting'
 
@@ -36,6 +36,14 @@ const { query, section, simulate, readContract, writeContract, wallet } =
 			},
 			// The panel's lock check, where it differs from a row's `simulation`.
 			probe: undefined as { error?: Error } | undefined,
+			// What each token's claim would send, where the chain has claiming.
+			shares: {} as { data?: Record<string, bigint> },
+			// A claim of fee shares: its write, its simulation and its receipt.
+			claim: {
+				write: {} as { data?: string; isPending?: boolean; error?: Error },
+				simulation: {} as { error?: Error; isFetching?: boolean },
+				receipt: {} as Receipt,
+			},
 			// Mutations in the cache, as `useMutationState` filters them.
 			mutations: [] as { meta?: object; state: Record<string, unknown> }[],
 			receipt: {} as Receipt,
@@ -54,7 +62,13 @@ const { query, section, simulate, readContract, writeContract, wallet } =
 	}))
 vi.mock('@tanstack/react-query', () => ({
 	skipToken: Symbol('skipToken'),
-	useQuery: (options: unknown) => query(options),
+	queryOptions: (options: unknown) => options,
+	useQuery: (options: { queryKey?: unknown[] }) =>
+		options.queryKey?.[0] === 'feeShares'
+			? wallet.shares
+			: options.queryKey?.[0] === 'payoutReceipt'
+				? wallet.claim.receipt
+				: query(options),
 	useQueries: ({ queries }: { queries: { queryKey: unknown[] }[] }) =>
 		queries.map((options) => {
 			wallet.wait(options)
@@ -75,12 +89,15 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 vi.mock('wagmi', () => ({
 	useConnection: () => ({ status: wallet.status, chainId: wallet.chainId }),
-	useSimulateContract: (call: { scopeKey?: string }) => {
+	useSimulateContract: (call: { scopeKey?: string; functionName?: string }) => {
+		if (call.functionName === 'claimFeeShares') return wallet.claim.simulation
 		simulate(call)
 		// Only a row's simulation has a scope key.
 		return (call.scopeKey === undefined && wallet.probe) || wallet.simulation
 	},
 	useWriteContract: (options: unknown) => {
+		// Only a payout's write is tagged.
+		if (!options) return wallet.claim.write
 		writeContract(options)
 		return { mutateAsync: vi.fn() }
 	},
@@ -151,6 +168,20 @@ const data = {
 		},
 	],
 }
+/** A `FeesDistributed` log of `to`'s fees to the recipient, from the FeeManager or `from`. */
+const payout = (
+	to: string,
+	from = '0xfeec000000000000000000000000000000000000',
+	amount = 1178057n,
+) => ({
+	address: from,
+	topics: encodeEventTopics({
+		abi: Abis.feeManager,
+		eventName: 'FeesDistributed',
+		args: { validator: address, token: to },
+	}),
+	data: encodeAbiParameters([{ type: 'uint256' }], [amount]),
+})
 const render = (active = true) =>
 	renderToStaticMarkup(createElement(ValidatorFees, { address, active }))
 
@@ -165,6 +196,8 @@ beforeEach(() => {
 	wallet.receipt = { isPending: true }
 	wallet.receipts = {}
 	wallet.held = { data: 1n, isSuccess: true }
+	wallet.shares = {}
+	wallet.claim = { write: {}, simulation: {}, receipt: { isPending: true } }
 })
 
 describe('unclaimed fee grid', () => {
@@ -367,20 +400,6 @@ describe('payout', () => {
 			variables: { args: [address, to] },
 		},
 	})
-	/** A `FeesDistributed` log of `to`'s fees to the recipient, from the FeeManager or `from`. */
-	const payout = (
-		to: string,
-		from = '0xfeec000000000000000000000000000000000000',
-	) => ({
-		address: from,
-		topics: encodeEventTopics({
-			abi: Abis.feeManager,
-			eventName: 'FeesDistributed',
-			args: { validator: address, token: to },
-		}),
-		data: encodeAbiParameters([{ type: 'uint256' }], [1178057n]),
-	})
-
 	it('follows only the payouts a fees tab sent, in any letter case, while the page is open', () => {
 		render()
 		expect(writeContract.mock.lastCall?.[0].mutation).toEqual({
@@ -637,5 +656,101 @@ describe('payout', () => {
 		wallet.status = 'connected'
 		wallet.receipts[hash] = { error: new Error('Transaction not found') }
 		expect(button()).toContain('>Pay out again<')
+	})
+})
+
+describe('fee shares', () => {
+	/** The line for the listed token's shares, if there is one. */
+	const line = () =>
+		render().match(/<p[^>]*>Devshare and buyback shares of .*?<\/p>/)?.[0]
+
+	it("reads what each token's claim would send from one simulation, by the FeeManager's own logs", async () => {
+		const [failing, empty] = [
+			'0x20c0000000000000000000000000000000000001',
+			'0x20c0000000000000000000000000000000000002',
+		]
+		const simulateCalls = vi.fn(async () => ({
+			results: [
+				{
+					status: 'success',
+					logs: [
+						payout(token, undefined, 3n), // devshare's
+						payout(token, undefined, 4n), // buyback's
+						payout(token, address, 100n), // another contract's
+					],
+				},
+				{ status: 'failure' }, // before N1, or with no wallet to send a share to
+				{ status: 'success', logs: [] },
+			],
+		}))
+		const tokens = [token, failing, empty] as const
+		expect(await readFeeShares({ simulateCalls } as never, tokens)).toEqual({
+			[token]: 7n,
+			[empty]: 0n,
+		})
+		expect(simulateCalls).toHaveBeenCalledOnce()
+		expect((simulateCalls.mock.calls as unknown[][])[0]?.[0]).toMatchObject({
+			calls: tokens.map((of) => ({
+				functionName: 'claimFeeShares',
+				args: [of],
+			})),
+		})
+	})
+
+	it('shows nothing where the chain has no claiming, or holds no shares', () => {
+		expect(line()).toBeUndefined()
+		wallet.shares = { data: {} }
+		expect(line()).toBeUndefined()
+		wallet.shares = { data: { [token]: 0n } }
+		expect(line()).toBeUndefined()
+	})
+
+	it("offers a token's shares to a wallet on the explorer's network", () => {
+		wallet.shares = { data: { [token]: 6996585634n } }
+		expect(line()).toContain(
+			'Devshare and buyback shares of pathUSD: 6,996.585634',
+		)
+		expect(line()).not.toContain('<button')
+		wallet.status = 'connected'
+		expect(line()).toMatch(
+			/<button[^>]*aria-label="Claim pathUSD shares"[^>]*>Claim<\/button>/,
+		)
+		expect(line()).not.toContain('disabled=""')
+		wallet.chainId = 1
+		expect(line()).not.toContain('<button')
+	})
+
+	it('follows the claim it sent, and says whether it moved anything', () => {
+		wallet.status = 'connected'
+		wallet.shares = { data: { [token]: 5n } }
+		wallet.claim.write = { isPending: true }
+		expect(line()).toMatch(/disabled=""[^>]*>Confirm in wallet…</)
+		wallet.claim.write = { error: new Error('User rejected') }
+		expect(line()).toContain('>Retry<')
+		wallet.claim.write = { data: hash }
+		expect(line()).toMatch(new RegExp(`href="/tx/${hash}"[^>]*>Sending…</a>`))
+		expect(line()).toContain('disabled=""') // no second claim before the first mines
+		// Mined: the shares are gone, and the line stays for its outcome.
+		wallet.shares = { data: { [token]: 0n } }
+		const mined = (status: string, logs: object[]) => ({
+			data: { status, transactionHash: hash, logs },
+		})
+		wallet.claim.receipt = mined('success', [payout(token)])
+		expect(line()).toMatch(/<span role="status">.*>Claimed<\/a>/)
+		expect(line()).not.toContain('<button')
+		wallet.claim.receipt = mined('success', [payout(token, address)]) // another claim mined first
+		expect(line()).toContain('>Nothing claimed</a>')
+		wallet.claim.receipt = mined('reverted', [])
+		expect(line()).toContain('>Reverted</a>')
+		// A wait that gave up: shares still held can be claimed again.
+		wallet.shares = { data: { [token]: 5n } }
+		wallet.claim.receipt = { error: new Error('Transaction not found') }
+		expect(line()).toMatch(
+			new RegExp(
+				`>Could not confirm</a> <button[^>]*aria-label="Check again ${HexFormatter.truncate(hash)}"[^>]*>Check again</button>`,
+			),
+		)
+		expect(line()).toContain('>Claim</button>')
+		expect(line()).not.toContain('disabled=""')
 	})
 })
