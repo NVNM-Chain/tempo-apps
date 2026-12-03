@@ -109,21 +109,19 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 	)
 	const chain = getTempoChain()
 	const connection = useConnection()
-	// Asked once, of the first row: a fork locks every payout alike.
+	// Asked once, of the first row, from a wallet on this chain: a fork locks every payout alike.
+	const asks =
+		visible &&
+		fees.length > 0 &&
+		connection.status === 'connected' &&
+		connection.chainId === chain.id
 	const probe = useSimulateContract({
 		chainId: chain.id,
 		address: Addresses.feeManager,
 		abi: Abis.feeManager,
 		functionName: 'distributeFees',
 		args: fees[0] && [address, fees[0].token],
-		// From the connected wallet, which it needs on this chain.
-		query: {
-			enabled:
-				visible &&
-				fees.length > 0 &&
-				connection.status === 'connected' &&
-				connection.chainId === chain.id,
-		},
+		query: { enabled: asks },
 	})
 	const locked = isLocked(probe.error)
 	return (
@@ -167,7 +165,10 @@ export function ValidatorFees(props: ValidatorFees.Props): React.JSX.Element {
 									visible={visible}
 									amount={fee.amount}
 									locked={locked}
-									reload={() => void query.refetch()}
+									reload={() => {
+										void query.refetch()
+										if (asks) void probe.refetch()
+									}}
 								/>
 							)
 							return {
@@ -466,7 +467,7 @@ function Payout(props: {
 	amount: string
 	/** Whether the panel found payouts locked. */
 	locked: boolean
-	/** Reads the list again. */
+	/** Reads the list and the panel's lock check again. */
 	reload: () => void
 }): React.JSX.Element {
 	const { recipient, token, amount } = props
@@ -518,16 +519,18 @@ function Payout(props: {
 	const locked = props.locked || isLocked(simulation.error)
 	// Named with the token: every row has the same buttons.
 	const named = HexFormatter.truncate(token)
-	// What is held and the list, read again by hand: the list may still show an amount paid out since.
+	// What is held, the list and the lock, asked again by hand: the list may still show an amount paid out since.
 	const again = (
 		<button
 			type="button"
 			aria-label={`Check again ${named}`}
-			disabled={held.isFetching}
+			disabled={held.isFetching || simulation.isFetching}
 			title={(held.error as BaseError | null)?.shortMessage}
 			onClick={() => {
 				props.reload()
 				void held.refetch()
+				// A lock this row's own click met clears only when its simulation runs again.
+				if (simulation.isError) void simulation.refetch()
 			}}
 			className={action}
 		>
@@ -550,8 +553,8 @@ function Payout(props: {
 		return (
 			<span className="text-tertiary">
 				{why}
-				{/* Fees are held again as blocks are made, which the list shows only once it is read again. */}
-				{empty && <> {again}</>}
+				{/* Fees are held again as blocks are made, and a fork opens payouts: neither shows until asked. */}
+				{(empty || why === 'Locked') && <> {again}</>}
 			</span>
 		)
 	if (held.isError) return again

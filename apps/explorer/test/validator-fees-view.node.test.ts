@@ -332,19 +332,25 @@ describe('payout', () => {
 			data: '0x8e2ddf3e', // FeesLocked()
 			functionName: 'distributeFees',
 		})
+		// With a way to ask again, for when a fork opens payouts, and no payout button.
+		const locked =
+			/<span class="text-tertiary">Locked <button[^>]*>Check again<\/button><\/span>/
 		// From the panel's one check, with no row simulated.
 		wallet.probe = { error }
 		wallet.simulation = {}
 		const html = render()
-		expect(html).toContain('<span class="text-tertiary">Locked</span>')
+		expect(html).toMatch(locked)
+		expect(html.match(/<button/g)).toHaveLength(1)
 		// In the note, as the row's cell takes no hover or focus.
 		expect(html).toContain('Fees marked Locked')
-		expect(html).not.toContain('<button')
-		// Or from a row's own click, should the fork come with the page open: an outcome, not a check to run again.
+		// Or from a row's own click, should the fork come with the page open.
 		wallet.probe = {}
 		wallet.simulation = { error, isError: true }
-		expect(render()).toContain('<span class="text-tertiary">Locked</span>')
-		expect(button()).toBeUndefined()
+		expect(render()).toMatch(locked)
+		expect(render().match(/<button/g)).toHaveLength(1)
+		// Asking again holds until the simulation it reran comes back.
+		wallet.simulation = { error, isError: true, isFetching: true }
+		expect(button()).toContain('disabled=""')
 	})
 
 	const sent = (
