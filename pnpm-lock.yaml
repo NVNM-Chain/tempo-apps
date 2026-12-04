@@ -147,9 +147,6 @@ catalogs:
     animejs:
       specifier: ^4.3.6
       version: 4.3.6
-    cloudflare-worker-metrics:
-      specifier: ^1.4.0
-      version: 1.4.0
     cva:
       specifier: ^1.0.0-beta.4
       version: 1.0.0-beta.4
@@ -278,6 +275,9 @@ overrides:
   protobufjs: 7.6.6
   '@modelcontextprotocol/sdk>@hono/node-server': ^2.1.5
   ws@>=8 <8.21.0: ^8.21.3
+  miniflare>ws@>=8.0.0 <8.23.0: 8.23.0
+  '@cloudflare/vite-plugin>ws@>=8.0.0 <8.23.0': 8.23.0
+  viem>ws@>=8.0.0 <8.23.0: 8.23.0
   zod@>=4 <4.6.6: ^4.6.7
   toml@<5.0.1: 5.0.1
   glob@>=9.0.0 <14.0.2: 14.0.3
@@ -303,7 +303,7 @@ importers:
         version: 0.3.6
       '@tempoxyz/lints':
         specifier: github:tempoxyz/lints
-        version: https://codeload.github.com/tempoxyz/lints/tar.gz/f9268eb2b828dbacf9f4b5d4bf6ad4541826567f
+        version: https://codeload.github.com/tempoxyz/lints/tar.gz/ae12c3702761418f3afe8dbe6e4f37a83fdd899c
       '@typescript/native-preview':
         specifier: ^7.0.0-dev.20260319.1
         version: 7.0.0-dev.20260408.1
@@ -618,9 +618,6 @@ importers:
       accounts:
         specifier: 'catalog:'
         version: 0.18.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7))(@types/react@19.2.14)(@wagmi/core@3.6.5)(express@5.2.1)(immer@11.2.9)(react@19.2.5)(typescript@6.0.2)(use-sync-external-store@1.7.0(react@19.2.5))(viem@0.0.0-pr-5325-621d5f9(bufferutil@4.1.0)(typescript@6.0.2)(utf-8-validate@5.0.10)(zod@4.6.7))(wagmi@3.7.7)
-      cloudflare-worker-metrics:
-        specifier: 'catalog:'
-        version: 1.4.0
       hono:
         specifier: 'catalog:'
         version: 4.13.14
@@ -744,12 +741,12 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
         version: 1.32.2(@cfworker/json-schema@4.1.1)(zod@4.6.7)
+      '@tempoxyz/cfwm':
+        specifier: 3.0.0
+        version: 3.0.0
       ai:
         specifier: 'catalog:'
         version: 6.0.319(zod@4.6.7)
-      cloudflare-worker-metrics:
-        specifier: 'catalog:'
-        version: 1.4.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -3646,6 +3643,9 @@ packages:
     resolution: {integrity: sha512-uhOeFyxLcU41HzvrxsGpiWdcMbScY1EDgbZ5K7DVRMYInbLYWAC0EA/kx9wXAoSM8q82bUG2hRl8+EAjE6XAbA==}
     engines: {node: '>=20.19'}
 
+  '@tempoxyz/cfwm@3.0.0':
+    resolution: {integrity: sha512-2hzbgJN2O5wy0osjHTGCuYNvWUpobQkVJTZnvYx4Iqfn+aSr7uVUNrfk5YTQ+zmrlcjVUomD2l7T3eA0qvU9BQ==}
+
   '@tempoxyz/ds@0.3.9':
     resolution: {integrity: sha512-us7MMsRFAGTF1LJ3pCn5WuOYZngz/TL/OPgH0oqj161PYX2uQwD/a0E0I9DSA8LtQBrxSLB4I5ls0thbvRgOSQ==}
     peerDependencies:
@@ -3668,8 +3668,8 @@ packages:
       react-native-svg:
         optional: true
 
-  '@tempoxyz/lints@https://codeload.github.com/tempoxyz/lints/tar.gz/f9268eb2b828dbacf9f4b5d4bf6ad4541826567f':
-    resolution: {tarball: https://codeload.github.com/tempoxyz/lints/tar.gz/f9268eb2b828dbacf9f4b5d4bf6ad4541826567f}
+  '@tempoxyz/lints@https://codeload.github.com/tempoxyz/lints/tar.gz/ae12c3702761418f3afe8dbe6e4f37a83fdd899c':
+    resolution: {tarball: https://codeload.github.com/tempoxyz/lints/tar.gz/ae12c3702761418f3afe8dbe6e4f37a83fdd899c}
     version: 0.1.1
     engines: {node: '>=18'}
     hasBin: true
@@ -4314,10 +4314,6 @@ packages:
     resolution: {integrity: sha512-JQHZ2QMW6l3aH/j6xCqQThY/9OH4D/9ls34cgkUBiEeocRTU04tHfKPBsUK1PqZCUQM7GiA0IIXJSuXHI64Kbg==}
     engines: {node: '>=0.8'}
 
-  cloudflare-worker-metrics@1.4.0:
-    resolution: {integrity: sha512-3QQucTpcWp98xlfImAcKiaoRCGUb4v3a7ZVWwJrqgRFWVbTinngfVCjMK9OlYLvls7FKcXNUOKKqC2qHrimUHg==}
-    engines: {node: '>=18'}
-
   clsx@2.1.1:
     resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
     engines: {node: '>=6'}
@@ -4428,8 +4424,8 @@ packages:
   cross-fetch@4.1.0:
     resolution: {integrity: sha512-uKm5PU+MHTootlWEY+mZ4vvXoCn4fLQxT9dSc1sXVMSFkINTJVN8cAQROpwcKm8bJ/c7rgZVIBWzH5T78sNZZw==}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   css-select@6.0.0:
@@ -7062,20 +7058,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.21.0:
-    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.0:
+    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -7589,7 +7573,7 @@ snapshots:
       vite: 8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3)
       workerd: 1.20260926.1
       wrangler: 4.142.0(@cloudflare/workers-types@5.20260928.1)(@types/node@25.5.2)(bufferutil@4.1.0)(utf-8-validate@5.0.10)
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - '@types/node'
       - bufferutil
@@ -8167,7 +8151,7 @@ snapshots:
   '@libsql/isomorphic-ws@0.1.5(bufferutil@4.1.0)(utf-8-validate@5.0.10)':
     dependencies:
       '@types/ws': 8.18.2
-      ws: 8.22.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -8216,7 +8200,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.2.1
@@ -9218,7 +9202,7 @@ snapshots:
 
   '@tanstack/devtools-event-bus@0.4.1(bufferutil@4.1.0)(utf-8-validate@5.0.10)':
     dependencies:
-      ws: 8.22.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -9574,6 +9558,8 @@ snapshots:
 
   '@tanstack/virtual-file-routes@1.162.0': {}
 
+  '@tempoxyz/cfwm@3.0.0': {}
+
   '@tempoxyz/ds@0.3.9(@date-fns/tz@1.5.0)(@types/react@19.2.14)(date-fns@4.4.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(redux@5.0.1)(typescript@6.0.3)(vue@3.5.44(typescript@6.0.3))(zyzz@0.0.44(@babel/core@7.29.7)(esbuild@0.28.1)(react@19.2.5)(rolldown@1.2.16)(rollup@4.59.0)(vite@8.3.5(@types/node@25.5.2)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.8.3)))':
     dependencies:
       '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.2.14)(date-fns@4.4.0)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
@@ -9596,7 +9582,7 @@ snapshots:
       - typescript
       - vue
 
-  '@tempoxyz/lints@https://codeload.github.com/tempoxyz/lints/tar.gz/f9268eb2b828dbacf9f4b5d4bf6ad4541826567f':
+  '@tempoxyz/lints@https://codeload.github.com/tempoxyz/lints/tar.gz/ae12c3702761418f3afe8dbe6e4f37a83fdd899c':
     dependencies:
       '@ast-grep/cli': 0.40.5
       commander: 12.1.0
@@ -10369,8 +10355,6 @@ snapshots:
   clone@1.0.4:
     optional: true
 
-  cloudflare-worker-metrics@1.4.0: {}
-
   clsx@2.1.1: {}
 
   color-convert@2.0.1:
@@ -10461,7 +10445,7 @@ snapshots:
       - encoding
     optional: true
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -10825,7 +10809,7 @@ snapshots:
   execa@9.6.1:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       figures: 6.1.0
       get-stream: 9.0.1
       human-signals: 8.0.1
@@ -11015,7 +10999,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.22.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -11164,9 +11148,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isows@1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)):
+  isows@1.0.7(ws@8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)):
     dependencies:
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
 
   istanbul-lib-coverage@3.2.2: {}
 
@@ -11454,7 +11438,7 @@ snapshots:
       sharp: 0.35.5(@types/node@25.5.2)
       undici: 7.30.1
       workerd: 1.20260815.1
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -11467,7 +11451,7 @@ snapshots:
       sharp: 0.35.5(@types/node@25.5.2)
       undici: 7.30.1
       workerd: 1.20260926.1
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -11480,7 +11464,7 @@ snapshots:
       sharp: 0.35.5(@types/node@25.5.2)
       undici: 7.30.1
       workerd: 1.20261006.1
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -12908,9 +12892,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@6.0.2)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+      isows: 1.0.7(ws@8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       ox: 0.14.59(typescript@6.0.2)(zod@4.6.7)
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     optionalDependencies:
       typescript: 6.0.2
     transitivePeerDependencies:
@@ -12925,9 +12909,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@6.0.3)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+      isows: 1.0.7(ws@8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       ox: 0.14.59(typescript@6.0.3)(zod@4.6.7)
-      ws: 8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     optionalDependencies:
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -13207,12 +13191,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.21.0(bufferutil@4.1.0)(utf-8-validate@5.0.10):
-    optionalDependencies:
-      bufferutil: 4.1.0
-      utf-8-validate: 5.0.10
-
-  ws@8.22.0(bufferutil@4.1.0)(utf-8-validate@5.0.10):
+  ws@8.23.0(bufferutil@4.1.0)(utf-8-validate@5.0.10):
     optionalDependencies:
       bufferutil: 4.1.0
       utf-8-validate: 5.0.10

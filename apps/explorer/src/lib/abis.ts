@@ -465,10 +465,19 @@ export const anchoringAbi = parseAbi([
 /** NVNM's FeeManager error, missing from Viem's ABI: from N1 a fee recipient's payout is held. */
 const feeManagerNvnmAbi = parseAbi(['error FeesLocked()'])
 
+// The pinned Viem ABI predates the direct-call error rename and Zone support.
+const configurableAccountAbi = [
+	...ViemTempoAbis.configurableAccount.filter(
+		(item) => item.name !== 'UpgradeMustBeOnlyCall',
+	),
+	...parseAbi(['error UpgradeMustBeDirectCall()', 'error UnsupportedOnZone()']),
+] as const
+
 export const Abis = {
 	accountKeychain: ViemTempoAbis.accountKeychain,
 	anchoring: anchoringAbi,
 	card: cardEventsAbi,
+	configurableAccount: configurableAccountAbi,
 	earn: earnEventsAbi,
 	feeAmm: ViemTempoAbis.feeAmm,
 	feeManager: [...ViemTempoAbis.feeManager, ...feeManagerNvnmAbi],
