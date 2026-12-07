@@ -43,7 +43,7 @@ export function renderReceiptText(
 	const { block, receipt } = data
 	const { events, feeBreakdown, feeDisplay, totalDisplay } = presentation
 	const formattedTime = DateFormatter.formatTimestampTime(block.timestamp)
-	const lines: string[] = [center('TEMPO RECEIPT'), '']
+	const lines: string[] = [center('NVNMCHAIN RECEIPT'), '']
 
 	lines.push(`TX HASH: ${receipt.transactionHash}`)
 	lines.push(`DATE: ${DateFormatter.formatTimestampDate(block.timestamp)}`)
