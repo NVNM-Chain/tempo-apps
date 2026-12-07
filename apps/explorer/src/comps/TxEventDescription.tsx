@@ -106,15 +106,14 @@ function ContractCallPart(props: {
 		? selector
 		: (functionName ?? signatureFnName ?? selector)
 
-	if (isViewingAsContract) {
-		return (
-			<span className="text-accent items-end whitespace-nowrap">{fnName}</span>
-		)
-	}
+	const name = (
+		<span className="text-accent items-end wrap-anywhere">{fnName}</span>
+	)
+	if (isViewingAsContract) return name
 
 	return (
 		<>
-			<span className="text-accent items-end whitespace-nowrap">{fnName}</span>
+			{name}
 			<span className="text-secondary">on</span>
 			<span className="min-w-[11ch] basis-[11ch] max-w-full flex-1 overflow-hidden">
 				<Address
