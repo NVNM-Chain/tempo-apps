@@ -1,11 +1,10 @@
-/** The brand atop a receipt, as the header draws it; the PDF export waits for the logo to load. */
+/** NVNM's lockup atop a receipt, drawn by styles.css. */
 export function ReceiptMark() {
 	return (
-		<span className="flex items-center gap-[6px]">
-			<img src="/logo.svg" alt="" className="size-[16px]" />
-			<span className="text-[14px] leading-[16px] font-semibold text-primary">
-				nvnmchain
-			</span>
-		</span>
+		<span
+			role="img"
+			aria-label="NVNM"
+			className="receipt-mark block h-[20px] w-[94px]"
+		/>
 	)
 }

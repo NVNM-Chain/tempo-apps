@@ -319,6 +319,16 @@ html[data-theme="light"] .sphere-artwork {
 	opacity: 0.42;
 }
 
+/* The receipt's lockup, its letters white on the dark theme: a background, as
+ * the sphere's is, and the PDF export prints backgrounds. */
+.receipt-mark {
+	background: url("/receipt-mark.png") no-repeat center / contain;
+}
+
+html[data-theme="light"] .receipt-mark {
+	background-image: url("/receipt-mark-light.png");
+}
+
 .midcut {
 	display: inline-grid;
 	grid-template-areas: "content";
