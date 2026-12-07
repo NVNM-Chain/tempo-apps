@@ -161,6 +161,7 @@ describe('renderReceiptText', () => {
 		})
 		const lines = text.split('\n')
 
+		expect(lines[0]?.trim()).toBe('NVNMCHAIN RECEIPT')
 		expect(text).toContain('SUMMARY: PRIVATE ZONE WITHDRAWAL')
 		expect(lines.find((line) => line.startsWith('1. '))).toMatch(
 			/^1\. PRIVATE ZONE WITHDRAWAL\s+–$/,
