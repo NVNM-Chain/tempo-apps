@@ -8,6 +8,7 @@ function fakeBrowser(
 	options: {
 		goto?: () => Promise<unknown>
 		idle?: () => Promise<unknown>
+		response?: () => Promise<unknown>
 	} = {},
 ) {
 	const mainFrame = { name: 'main' }
