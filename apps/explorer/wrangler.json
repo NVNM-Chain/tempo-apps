@@ -44,6 +44,14 @@
 				"limit": 10000,
 				"period": 10
 			}
+		},
+		{
+			"name": "RECEIPT_PDF_RATE_LIMITER",
+			"namespace_id": "1006",
+			"simple": {
+				"limit": 1,
+				"period": 60
+			}
 		}
 	],
 	"env": {
@@ -97,6 +105,14 @@
 					"simple": {
 						"limit": 10000,
 						"period": 10
+					}
+				},
+				{
+					"name": "RECEIPT_PDF_RATE_LIMITER",
+					"namespace_id": "1006",
+					"simple": {
+						"limit": 1,
+						"period": 60
 					}
 				}
 			],
@@ -158,6 +174,14 @@
 					"simple": {
 						"limit": 10000,
 						"period": 10
+					}
+				},
+				{
+					"name": "RECEIPT_PDF_RATE_LIMITER",
+					"namespace_id": "1206",
+					"simple": {
+						"limit": 1,
+						"period": 60
 					}
 				}
 			],
@@ -224,6 +248,14 @@
 					"simple": {
 						"limit": 10000,
 						"period": 10
+					}
+				},
+				{
+					"name": "RECEIPT_PDF_RATE_LIMITER",
+					"namespace_id": "1106",
+					"simple": {
+						"limit": 1,
+						"period": 60
 					}
 				}
 			],

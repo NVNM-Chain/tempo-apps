@@ -105,6 +105,7 @@ describe('env sync', () => {
 		).toEqual([
 			'ASN_RATE_LIMITER',
 			'GLOBAL_RATE_LIMITER',
+			'RECEIPT_PDF_RATE_LIMITER',
 			'REQUESTS_RATE_LIMITER',
 			'SIMULATE_RATE_LIMITER',
 		])
