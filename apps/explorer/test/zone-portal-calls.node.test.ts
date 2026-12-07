@@ -31,7 +31,7 @@ describe('Zone Portal submitBatch compatibility', () => {
 		).toMatchObject({
 			type: 'zone batch submission',
 			note: [
-				['Tempo Block', { type: 'number', value: 43438n }],
+				['Block', { type: 'number', value: 43438n }],
 				['Zone Height', { type: 'number', value: 35280n }],
 				['Withdrawals', { type: 'text', value: 'None' }],
 			],
@@ -67,7 +67,7 @@ describe('Zone Portal submitBatch compatibility', () => {
 		expect(decodeKnownCall(zoneProverCall.to, input)).toMatchObject({
 			type: 'zone batch submission',
 			note: [
-				['Tempo Block', { type: 'number', value: 42n }],
+				['Block', { type: 'number', value: 42n }],
 				['Zone Height', { type: 'number', value: 99n }],
 				['Withdrawals', { type: 'text', value: 'None' }],
 			],

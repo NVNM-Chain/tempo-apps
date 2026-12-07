@@ -521,7 +521,7 @@ describe('Zone protocol contracts', () => {
 		expect(systemAddress(portal)).toBe(true)
 		expect(getContractInfo(portal)).toMatchObject({
 			name: 'Zone Portal Proxy #3',
-			description: 'ERC-1167 minimal proxy for Tempo Zone 3',
+			description: 'ERC-1167 minimal proxy for Zone 3',
 			abi: zonePortalAbi,
 		})
 	})

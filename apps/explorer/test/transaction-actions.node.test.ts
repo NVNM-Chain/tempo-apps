@@ -115,7 +115,7 @@ describe('transaction action composition', () => {
 		expect(events[0].note).toEqual(
 			expect.arrayContaining([
 				['Batch Index', { type: 'number', value: 311n }],
-				['Tempo Block', { type: 'number', value: 43438n }],
+				['Block', { type: 'number', value: 43438n }],
 				['Zone Height', { type: 'number', value: 35280n }],
 				['Withdrawals', { type: 'text', value: 'None' }],
 			]),

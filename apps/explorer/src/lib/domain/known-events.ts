@@ -3639,7 +3639,7 @@ function decodeZonePortalCall(
 				type: 'zone batch submission',
 				parts: [{ type: 'action', value: 'Submit Zone Batch' }],
 				note: [
-					['Tempo Block', { type: 'number', value: tempoBlockNumber }],
+					['Block', { type: 'number', value: tempoBlockNumber }],
 					['Zone Height', { type: 'number', value: zoneHeight }],
 					zoneBatchWithdrawalNote(withdrawalQueueHash),
 				],
