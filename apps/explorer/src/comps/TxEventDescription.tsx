@@ -259,7 +259,8 @@ export namespace TxEventDescription {
 					</span>
 				)
 			case 'text':
-				return <span className="text-tertiary">{part.value}</span>
+				// A checksum or a registry name can be one long word.
+				return <span className="text-tertiary wrap-anywhere">{part.value}</span>
 			case 'tick':
 				return <span className="items-end">{part.value}</span>
 			case 'token':
