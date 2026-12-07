@@ -187,7 +187,7 @@ export const precompileRegistry = new Map<Address.Address, ContractInfo>([
 	makePrecompile({
 		address: Addresses.signatureVerifier,
 		name: 'Signature Verification',
-		description: 'Recover and verify Tempo signature types',
+		description: 'Recover and verify transaction signature types',
 		abi: Abis.signatureVerifier,
 		docsUrl: 'https://github.com/tempoxyz/tempo/blob/main/tips/tip-1020.md',
 	}),
@@ -374,7 +374,7 @@ export const systemContractRegistry = new Map<Address.Address, ContractInfo>(<
 		{
 			name: 'Zone Factory',
 			code: '0xef',
-			description: 'Create and discover Tempo Zones',
+			description: 'Create and discover Zones',
 			abi: zoneFactoryAbi,
 			category: 'system',
 			docsUrl: 'https://docs.tempo.xyz/protocol/zones',
@@ -386,7 +386,7 @@ export const systemContractRegistry = new Map<Address.Address, ContractInfo>(<
 		{
 			name: 'Zone Portal Implementation',
 			code: '0xef',
-			description: 'Bridge assets between Tempo and Tempo Zones',
+			description: 'Bridge assets to and from Zones',
 			abi: zonePortalAbi,
 			category: 'system',
 			docsUrl: 'https://docs.tempo.xyz/protocol/zones',
@@ -398,7 +398,7 @@ export const systemContractRegistry = new Map<Address.Address, ContractInfo>(<
 		{
 			name: 'Zone Outbox',
 			code: '0xef',
-			description: 'Request withdrawals from a Tempo Zone',
+			description: 'Request withdrawals from a Zone',
 			abi: zoneOutboxAbi,
 			category: 'system',
 			docsUrl: 'https://docs.tempo.xyz/protocol/zones',
@@ -410,7 +410,7 @@ export const systemContractRegistry = new Map<Address.Address, ContractInfo>(<
 		{
 			name: 'Zone Messenger',
 			code: '0xef',
-			description: 'Relay messages between Tempo and Tempo Zones',
+			description: 'Relay messages to and from Zones',
 			abi: zoneMessengerAbi,
 			category: 'system',
 			docsUrl: 'https://docs.tempo.xyz/protocol/zones',
@@ -422,7 +422,7 @@ export const systemContractRegistry = new Map<Address.Address, ContractInfo>(<
 		{
 			name: 'Zone Verifier',
 			code: '0xef',
-			description: 'Verify Tempo Zone state transitions',
+			description: 'Verify Zone state transitions',
 			abi: zoneVerifierAbi,
 			category: 'system',
 			docsUrl: 'https://docs.tempo.xyz/protocol/zones',
@@ -444,7 +444,7 @@ export const systemContractRegistry = new Map<Address.Address, ContractInfo>(<
 	[
 		'0x9d136eea063ede5418a6bc7beaff009bbb6cfa70',
 		{
-			name: 'Tempo Stream Channel',
+			name: 'Stream Channel',
 			code: '0xef',
 			description: 'Payment streaming channels',
 			abi: streamChannelAbi,
@@ -495,7 +495,7 @@ export function getContractInfo(
 			address,
 			name: `Zone Portal Proxy #${zoneId}`,
 			code: '0xef',
-			description: `ERC-1167 minimal proxy for Tempo Zone ${zoneId}`,
+			description: `ERC-1167 minimal proxy for Zone ${zoneId}`,
 			abi: zonePortalAbi,
 			category: 'system',
 			docsUrl: 'https://eips.ethereum.org/EIPS/eip-1167',

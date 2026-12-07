@@ -58,7 +58,7 @@ export const docs = {
 					holders: 'Holders of the token, when the address is a token.',
 					token: 'TIP-20 token metadata and configuration.',
 					vault:
-						'Vault details and a link to its vault page, when the address is a Tempo Earn or ERC-4626 vault or an Earn engine.',
+						'Vault details and a link to its vault page, when the address is an Earn or ERC-4626 vault or an Earn engine.',
 					contract: 'Contract source, ABI, and bytecode, when available.',
 					interact:
 						'Read and write contract functions, when an ABI is available.',
@@ -197,9 +197,9 @@ export const docs = {
 	'/vaults/': {
 		title: 'Vaults',
 		description:
-			'Tempo Earn vaults and ERC-4626 vaults on NVNMChain, listed by asset and kind without naming who runs them: total value locked in US dollars and first deposit or deployment date, with TVL, funded-vault and asset totals that count money one vault deposits into another once. Each vault links to its page.',
+			'Earn vaults and ERC-4626 vaults on NVNMChain, listed by asset and kind without naming who runs them: total value locked in US dollars and first deposit or deployment date, with TVL, funded-vault and asset totals that count money one vault deposits into another once. Each vault links to its page.',
 		params: {
-			kind: 'Show `all` vaults, only Tempo `earn` vaults, or only `erc4626` vaults.',
+			kind: 'Show `all` vaults, only `earn` vaults, or only `erc4626` vaults.',
 			asset:
 				'Show only vaults holding this asset, by its token address, such as `0x20c0000000000000000000006a37da5c996874be` for OUSD.',
 			dir: 'Sort by TVL: `asc` or `desc`.',
@@ -210,7 +210,7 @@ export const docs = {
 	'/vaults/$vault': {
 		title: 'Vault',
 		description:
-			'`vault` is a Tempo Earn or ERC-4626 vault address. Shows its TVL, its share of vault TVL in the same asset, 30-day deposits, withdrawals and net flow, its deposit cap (Earn) or the Earn vaults that deposit into it (ERC-4626), recent deposits and withdrawals by amount, and its contracts and deployment.',
+			'`vault` is an Earn or ERC-4626 vault address. Shows its TVL, its share of vault TVL in the same asset, 30-day deposits, withdrawals and net flow, its deposit cap (Earn) or the Earn vaults that deposit into it (ERC-4626), recent deposits and withdrawals by amount, and its contracts and deployment.',
 	},
 	'/earn/': { hidden: 'Redirects to `/vaults?kind=earn`.' },
 	'/earn/$vault': { hidden: 'Redirects to `/vaults/$vault`.' },

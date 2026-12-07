@@ -1,7 +1,7 @@
 import * as z from 'zod/mini'
 
 /**
- * Vaults on Tempo: Tempo Earn vaults and standard ERC-4626 vaults, listed
+ * Earn vaults and standard ERC-4626 vaults, listed
  * without naming who runs them. A row is the vault's asset, kind and onchain
  * numbers, never its share token's name or symbol, owner, label or deployment
  * ID, which can name a customer or curator.
@@ -11,7 +11,7 @@ export const vaultKinds = ['earn', 'erc4626'] as const
 export type VaultKind = (typeof vaultKinds)[number]
 
 export const kindLabels: Record<VaultKind, string> = {
-	earn: 'Tempo Earn',
+	earn: 'Earn',
 	erc4626: 'ERC-4626',
 }
 

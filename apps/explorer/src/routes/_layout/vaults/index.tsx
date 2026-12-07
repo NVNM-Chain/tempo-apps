@@ -214,8 +214,8 @@ function VaultsPage(): React.JSX.Element {
 					<div {...styles.header()}>
 						<h1 {...styles.title()}>Vaults</h1>
 						<p {...styles.intro()}>
-							Tempo Earn and ERC-4626 vaults on NVNMChain, by asset, with the
-							value each one holds.
+							Earn and ERC-4626 vaults on NVNMChain, by asset, with the value
+							each one holds.
 						</p>
 					</div>
 

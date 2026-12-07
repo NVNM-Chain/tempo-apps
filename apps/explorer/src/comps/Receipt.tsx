@@ -18,6 +18,7 @@ import {
 } from '#lib/domain/receipt-ui'
 import { DateFormatter, PriceFormatter } from '#lib/formatting'
 import { useCopy } from '#lib/hooks'
+import { getInitialThemeMode } from '#lib/theme'
 import {
 	areUsdPricedTokens,
 	hasTokenAmount,
@@ -541,9 +542,20 @@ export namespace Receipt {
 				<BracesIcon className="size-[13px]" />
 			)
 
+		// The server prints a PDF in a browser of its own, with no saved theme: pressing the link names the one in
+		// use, by pointer (a new tab too) or by key.
+		const withTheme = (event: React.SyntheticEvent<HTMLAnchorElement>) => {
+			if (format !== 'pdf') return
+			const url = new URL(event.currentTarget.href)
+			url.searchParams.set('theme', getInitialThemeMode())
+			event.currentTarget.href = url.href
+		}
+
 		return (
 			<a
 				href={`/receipt/${hash}.${format}${exportSearch}`}
+				onPointerDown={withTheme}
+				onClick={withTheme}
 				className="inline-flex h-[40px] items-center justify-center gap-[6px] border-r border-base-border transition-colors press-down last:border-r-0 hover:bg-base-plane hover:text-primary"
 			>
 				{icon}

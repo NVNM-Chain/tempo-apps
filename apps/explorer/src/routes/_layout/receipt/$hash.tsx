@@ -40,6 +40,7 @@ import {
 } from '#lib/og'
 import { getFeeTokenForChain } from '#lib/fee-token'
 import { withImmutableDataCache } from '#lib/server/immutable-data-cache'
+import { isThemeMode } from '#lib/theme'
 import { getTempoChain, getWagmiConfig } from '#wagmi.config.ts'
 
 const TEMPO_CHAIN_ID = getTempoChain().id
@@ -333,6 +334,12 @@ export const Route = createFileRoute('/_layout/receipt/$hash')({
 					)
 					if (Object.keys(forwardedHeaders).length > 0)
 						await page.setExtraHTTPHeaders(forwardedHeaders)
+					// The page takes the system theme when none is saved, as here.
+					const theme = url.searchParams.get('theme')
+					if (isThemeMode(theme))
+						await page.emulateMediaFeatures([
+							{ name: 'prefers-color-scheme', value: theme },
+						])
 
 					// Build the equivalent HTML URL, preserving existing query params
 					const htmlUrl = new URL(url.href)
