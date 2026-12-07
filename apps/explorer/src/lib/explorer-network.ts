@@ -4,19 +4,19 @@ import type { TempoEnv } from './env'
 const EXPLORER_NETWORKS = [
 	{
 		env: 'nvnm-mainnet',
-		label: 'NVNM Mainnet',
+		label: 'Mainnet',
 		host: 'https://nvnmscan.io',
 		dotClassName: 'bg-positive',
 	},
 	{
 		env: 'nvnm-testnet',
-		label: 'NVNM Testnet',
+		label: 'Testnet',
 		host: 'https://scan.nvnm.testnet.nvnmchain.io',
 		dotClassName: 'bg-amber-400',
 	},
 	{
 		env: 'nvnm-canary',
-		label: 'NVNM Canary',
+		label: 'Canary',
 		host: 'https://scan.nvnm.canary.mantrachain.dev',
 		dotClassName: 'bg-amber-400',
 	},
