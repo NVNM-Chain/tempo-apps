@@ -269,8 +269,11 @@ export namespace TxEventDescription {
 						params={{ address: part.value.address }}
 						title={part.value.address}
 						className={cx(
-							'press-down whitespace-nowrap inline-flex items-center gap-1',
-							!part.value.symbol && 'min-w-0 flex-1',
+							'press-down inline-flex items-center gap-1',
+							// A symbol can be one long word; the address fallback shortens itself.
+							part.value.symbol
+								? 'wrap-anywhere'
+								: 'whitespace-nowrap min-w-0 flex-1',
 						)}
 					>
 						<TokenIcon address={part.value.address} name={part.value.symbol} />
