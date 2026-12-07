@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchAccountTransfers } from '#lib/server/token'
 
-const { indexer } = vi.hoisted(() => ({ indexer: vi.fn() }))
+const { indexer, metadata } = vi.hoisted(() => ({
+	indexer: vi.fn(),
+	metadata: vi.fn(),
+}))
 
 vi.mock('@tanstack/react-start', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@tanstack/react-start')>()),
@@ -20,7 +23,7 @@ vi.mock('#lib/server/dex-indexer', async (importOriginal) => ({
 	indexer,
 }))
 vi.mock('#lib/server/verified-tokens', () => ({
-	getTokensMetadata: async () => [],
+	getTokensMetadata: metadata,
 }))
 
 vi.mock('#wagmi.config.ts', () => ({
@@ -56,6 +59,7 @@ const queries = () => indexer.mock.calls.map(([, sql]) => sql as string)
 
 beforeEach(() => {
 	indexer.mockReset()
+	metadata.mockReset().mockResolvedValue([])
 	answer()
 })
 
@@ -138,6 +142,27 @@ describe('account transfer direction', () => {
 		expect(reads).toHaveLength(1)
 		expect(reads[0]).not.toContain('token =')
 		expect(reads[0]).toContain(`LIMIT 10 OFFSET ${(page - 1) * 10}`)
+	})
+
+	// In place of upstream's Tempo API test: the page shows a fiat amount only for a listed token.
+	it('carries each token’s currency, for the page to gate', async () => {
+		metadata.mockResolvedValue([
+			{ symbol: 'FAKE', decimals: 6, currency: 'USD' },
+		])
+		answer({
+			tokens: [A],
+			transfers: () => [{ token: A, tx_hash: '0x1', log_idx: 0, block_num: 1 }],
+		})
+
+		const { transfers } = await fetchAccountTransfers({
+			data: { account, page: 1, limit: 10 },
+		})
+		expect(transfers[0]?.token).toEqual({
+			address: A,
+			symbol: 'FAKE',
+			decimals: 6,
+			currency: 'USD',
+		})
 	})
 
 	it('does not count past what the total shows', async () => {
