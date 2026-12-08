@@ -17,4 +17,4 @@ jobs:
     permissions:
       id-token: write
     name: Verify
-    uses: ./.github/workflows/verify.yml # zizmor: ignore[self-repository] actionlint does not support $/ references yet.
+    uses: $/.github/workflows/verify.yml

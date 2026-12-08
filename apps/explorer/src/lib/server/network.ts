@@ -1,9 +1,5 @@
 import { nvnmChainByEnv } from '#lib/chains'
-import {
-	ZONE_PROVER_CHAIN_ID,
-	ZONE_PROVER_RPC_URL,
-	ZONE_PROVER_TIDX_URL,
-} from '#lib/zone-prover'
+import { DEVNET_RPC_HOST } from '#lib/network'
 import { devnetUrls, serverEnv } from './env'
 
 const DEVNET_CHAIN_ID = 31318
@@ -11,8 +7,8 @@ const DEVNET_CHAIN_ID = 31318
 const RPC_BACKENDS = {
 	mainnet: { chainId: 4217, url: 'https://rpc.tempo.xyz' },
 	testnet: { chainId: 42431, url: 'https://rpc.testnet.tempo.xyz' },
-	devnet: { chainId: 31318, url: 'https://rpc.devnet.tempoxyz.dev' },
-	nextfork: { chainId: 31318, url: 'https://rpc-nextfork.devnet.tempoxyz.dev' },
+	devnet: { chainId: 31318, url: `https://${DEVNET_RPC_HOST}` },
+	nextfork: { chainId: 31318, url: 'https://rpc-nextfork.devnet.tempoxyz.net' },
 }
 
 /** Public RPCs that also serve unauthenticated requests, at public limits. */
@@ -23,11 +19,6 @@ export function getExplorerRpcBackend(
 	environment: string | undefined,
 	auth: string | undefined,
 ) {
-	if (environment === 'zone-prover') {
-		const target = getChainBackend(ZONE_PROVER_CHAIN_ID, 'rpc')
-		if (!target) throw new Error('RPC network is not configured')
-		return { ...target, chainId: ZONE_PROVER_CHAIN_ID }
-	}
 	const devnetTarget = getDevnetBackend(environment, 'rpc')
 	if (devnetTarget) return { ...devnetTarget, chainId: DEVNET_CHAIN_ID }
 	// NVNM's chain RPCs are public: no credentials to add.
@@ -60,17 +51,7 @@ export function getExplorerRpcBackend(
 export function getChainBackend(chainId: number, kind: 'rpc' | 'tidx') {
 	if (chainId === DEVNET_CHAIN_ID)
 		return getDevnetBackend(import.meta.env.VITE_TEMPO_ENV, kind)
-	if (chainId !== ZONE_PROVER_CHAIN_ID) return undefined
-	const authorization =
-		kind === 'rpc'
-			? serverEnv.ZONE_PROVER_RPC_AUTH
-			: serverEnv.ZONE_PROVER_TIDX_AUTH
-	if (!authorization || !/^Basic [A-Za-z0-9+/]+=*$/.test(authorization))
-		throw new Error(`Chain ${chainId} ${kind} credentials are not configured`)
-	return {
-		url: kind === 'rpc' ? ZONE_PROVER_RPC_URL : ZONE_PROVER_TIDX_URL,
-		headers: { Authorization: authorization },
-	}
+	return undefined
 }
 
 /**

@@ -14,7 +14,7 @@ pnpm install
 pnpm --filter reth-snapshots-viewer gen:types
 ```
 
-Worker configuration lives in `wrangler.json`.
+Local development uses `wrangler.json`. Production builds use `wrangler.prd.json`; keep the two in sync.
 
 ## Development
 
@@ -24,9 +24,7 @@ pnpm --filter reth-snapshots-viewer dev  # Local development at http://localhost
 
 ## Deployment
 
-```bash
-pnpm --filter reth-snapshots-viewer deploy  # Deploys to snapshots.reth.rs
-```
+This fork does not deploy it; [main.yml](../../.github/workflows/main.yml) says what it deploys.
 
 ## Project Structure
 
@@ -34,7 +32,8 @@ pnpm --filter reth-snapshots-viewer deploy  # Deploys to snapshots.reth.rs
 reth-snapshots-viewer/
 ├── src/
 │   └── index.ts        # Main Worker logic
-├── wrangler.json       # Worker configuration
+├── wrangler.json       # Local development configuration
+├── wrangler.prd.json   # Production configuration
 ├── package.json        # Dependencies
 ├── tsconfig.json       # TypeScript config
 ├── worker-configuration.d.ts
