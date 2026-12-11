@@ -462,8 +462,12 @@ export const anchoringAbi = parseAbi([
 	'error UpgradeFailed()',
 ])
 
-/** NVNM's FeeManager error, missing from Viem's ABI: from N1 a fee recipient's payout is held. */
-const feeManagerNvnmAbi = parseAbi(['error FeesLocked()'])
+/** NVNM's additions to the FeeManager, missing from Viem's ABI: from N1 payouts are held and fee shares claimed. */
+const feeManagerNvnmAbi = parseAbi([
+	'function claimFeeShares(address token)',
+	'error FeesLocked()',
+	'error FeeWalletNotSet()',
+])
 
 // The pinned Viem ABI predates the direct-call error rename and Zone support.
 const configurableAccountAbi = [
