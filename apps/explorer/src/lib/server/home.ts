@@ -58,7 +58,7 @@ function snapshotted<T>(load: () => Promise<T>, ms: number) {
 	return async (): Promise<T> => {
 		const now = Date.now()
 		const age = latest ? now - latest.at : Number.POSITIVE_INFINITY
-		if (latest && (age < ms || (age < 60_000 && now - reloadAt < ms)))
+		if (latest && (age < ms || (age < ms + 60_000 && now - reloadAt < ms)))
 			return latest.value
 		reloadAt = now
 		const value = await load()
@@ -66,6 +66,12 @@ function snapshotted<T>(load: () => Promise<T>, ms: number) {
 		return value
 	}
 }
+
+/** Every transaction, counted once a minute: `FINAL` reads the whole table. */
+const totalTransactions = snapshotted(
+	() => countTransactions(getChainId(getWagmiConfig())),
+	60_000,
+)
 
 /** The home page's tiles, charts and latest lists, read from the indexer once per 2 s for every viewer. */
 export const fetchHomeStats = createServerFn({ method: 'GET' }).handler(
@@ -140,7 +146,7 @@ export const fetchHomeStats = createServerFn({ method: 'GET' }).handler(
 						),
 					] as const,
 			),
-			countTransactions(chainId),
+			totalTransactions(),
 			// Refreshed on a schedule: `token_metadata` would aggregate every transfer.
 			indexer(chainId, 'SELECT count() AS n FROM token_holder_counts'),
 		])

@@ -175,6 +175,20 @@ describe('home stats', () => {
 		expect(await fetchHomeStats()).toBe(await reload)
 	})
 
+	it('counts every transaction once a minute', async () => {
+		const counts = () =>
+			indexer.mock.calls.filter(([, sql]) =>
+				sql.startsWith('SELECT count() AS n FROM txs'),
+			).length
+		await fetchHomeStats()
+		vi.setSystemTime(clock + 59_999)
+		await fetchHomeStats()
+		expect(counts()).toBe(1)
+		vi.setSystemTime(clock + 61_999)
+		expect((await fetchHomeStats()).totalTxns).toBe(84)
+		expect(counts()).toBe(2)
+	})
+
 	it('names calls, counts each block’s transactions and marks failures', async () => {
 		const { blocks, transactions } = await fetchHomeStats()
 		expect(blocks).toEqual([expect.objectContaining({ number: 100, txns: 4 })])
