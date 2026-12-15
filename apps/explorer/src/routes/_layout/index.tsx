@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import * as React from 'react'
 import * as z from 'zod/mini'
@@ -19,10 +19,6 @@ export const Route = createFileRoute('/_layout/')({
 	validateSearch: z.object({
 		q: z.optional(z.coerce.string()),
 	}),
-	// Not awaited: the page paints first and the dashboard streams in.
-	loader: ({ context }) => {
-		void context.queryClient.prefetchQuery(homeStatsQueryOptions())
-	},
 })
 
 function Component() {
@@ -84,24 +80,18 @@ function Component() {
 						}}
 					/>
 				</div>
-				<React.Suspense
-					fallback={
-						<>
-							<SpotlightLinks />
-							<div data-dashboard hidden />
-						</>
-					}
-				>
-					<Dashboard />
-				</React.Suspense>
+				<Dashboard />
 			</div>
 		</div>
 	)
 }
 
-/** The links with their examples and the dashboard; the links alone when the stats could not be read. */
+/**
+ * The links with their examples and the dashboard; the links alone when the stats could not be read.
+ * Only the browser reads them, so a request for the page alone costs the indexer nothing.
+ */
 function Dashboard() {
-	const { data: stats } = useSuspenseQuery(homeStatsQueryOptions())
+	const { data: stats } = useQuery(homeStatsQueryOptions())
 	return (
 		<>
 			<SpotlightLinks example={stats?.example} />
@@ -110,6 +100,8 @@ function Dashboard() {
 					<HomeDashboard stats={stats} />
 				</div>
 			)}
+			{/* The dashboard's place until the first read answers. */}
+			{stats === undefined && <div data-dashboard hidden />}
 		</>
 	)
 }
