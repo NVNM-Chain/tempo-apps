@@ -61,6 +61,26 @@ export async function indexer(
 	)
 }
 
+/**
+ * `load`, whose last result answers every call for `ms`, and for up to a minute
+ * more while one call per `ms` reloads it. No call awaits another's load: the
+ * Workers runtime cancels as hung a request waiting on another request's fetch.
+ */
+export function snapshotted<T>(load: () => Promise<T>, ms: number) {
+	let latest: { value: T; at: number } | undefined
+	let reloadAt = Number.NEGATIVE_INFINITY
+	return async (): Promise<T> => {
+		const now = Date.now()
+		const age = latest ? now - latest.at : Number.POSITIVE_INFINITY
+		if (latest && (age < ms || (age < ms + 60_000 && now - reloadAt < ms)))
+			return latest.value
+		reloadAt = now
+		const value = await load()
+		latest = { value, at: Date.now() }
+		return value
+	}
+}
+
 /** ClickHouse `DateTime` literal; the indexer rejects ISO-Z strings. */
 export function sqlTime(ms: number): string {
 	return new Date(ms).toISOString().replace('T', ' ').slice(0, 19)

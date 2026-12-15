@@ -15,7 +15,7 @@ export const fetchTransactions = createServerFn({ method: 'GET' })
 		const chainId = getChainId(getWagmiConfig())
 		const [transactions, total] = await Promise.all([
 			readTransactions(chainId, TXS_PER_PAGE, (data.page - 1) * TXS_PER_PAGE),
-			countTransactions(chainId),
+			countTransactions(),
 		])
 		return { transactions, total }
 	})

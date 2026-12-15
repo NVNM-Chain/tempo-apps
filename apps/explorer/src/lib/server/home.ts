@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getChainId } from 'wagmi/actions'
 import { getAccountType } from '#lib/account'
 import { readBlockNumber } from '#lib/server/block-number'
-import { indexer } from '#lib/server/dex-indexer'
+import { indexer, snapshotted } from '#lib/server/dex-indexer'
 import {
 	countTransactions,
 	type ListedTransaction,
@@ -46,32 +46,6 @@ export type HomeStats = {
 	/** The newest of them that succeeded on a contract. */
 	example?: ListedTransaction
 }
-
-/**
- * `load`, whose last result answers every call for `ms`, and for up to a minute
- * more while one call per `ms` reloads it. No call awaits another's load: the
- * Workers runtime cancels as hung a request waiting on another request's fetch.
- */
-function snapshotted<T>(load: () => Promise<T>, ms: number) {
-	let latest: { value: T; at: number } | undefined
-	let reloadAt = Number.NEGATIVE_INFINITY
-	return async (): Promise<T> => {
-		const now = Date.now()
-		const age = latest ? now - latest.at : Number.POSITIVE_INFINITY
-		if (latest && (age < ms || (age < ms + 60_000 && now - reloadAt < ms)))
-			return latest.value
-		reloadAt = now
-		const value = await load()
-		latest = { value, at: Date.now() }
-		return value
-	}
-}
-
-/** Every transaction, counted once a minute: `FINAL` reads the whole table. */
-const totalTransactions = snapshotted(
-	() => countTransactions(getChainId(getWagmiConfig())),
-	60_000,
-)
 
 /** The home page's tiles, charts and latest lists, read from the indexer once per 2 s for every viewer. */
 export const fetchHomeStats = createServerFn({ method: 'GET' }).handler(
@@ -146,7 +120,7 @@ export const fetchHomeStats = createServerFn({ method: 'GET' }).handler(
 						),
 					] as const,
 			),
-			totalTransactions(),
+			countTransactions(),
 			// Refreshed on a schedule: `token_metadata` would aggregate every transfer.
 			indexer(chainId, 'SELECT count() AS n FROM token_holder_counts'),
 		])
