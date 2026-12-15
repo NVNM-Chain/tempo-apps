@@ -1,5 +1,7 @@
+import { getChainId } from 'wagmi/actions'
 import { knownSignature } from '#lib/domain/contracts'
-import { distinct, indexer, list } from '#lib/server/dex-indexer'
+import { distinct, indexer, list, snapshotted } from '#lib/server/dex-indexer'
+import { getWagmiConfig } from '#wagmi.config'
 
 export type ListedTransaction = {
 	hash: `0x${string}`
@@ -17,11 +19,14 @@ function method(selector: string): string | null {
 	return knownSignature(selector as `0x${string}`)?.split('(')[0] ?? selector
 }
 
-/** How many transactions are indexed. A count stays fast with `FINAL`, so it needs no `distinct`. */
-export async function countTransactions(chainId: number): Promise<number> {
-	const [counted] = await indexer(chainId, 'SELECT count() AS n FROM txs FINAL')
+/** How many transactions are indexed, counted once a minute: `FINAL` reads the whole table. */
+export const countTransactions = snapshotted(async () => {
+	const [counted] = await indexer(
+		getChainId(getWagmiConfig()),
+		'SELECT count() AS n FROM txs FINAL',
+	)
 	return Number(counted?.n ?? 0)
-}
+}, 60_000)
 
 /** Indexed transactions, newest first, with their method and whether they failed. */
 export async function readTransactions(
